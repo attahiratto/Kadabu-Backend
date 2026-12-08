@@ -44,6 +44,9 @@ class Config:
         self.RATELIMIT_STORAGE_URI = self.REDIS_URL or "memory://"
         self.RATELIMIT_STRATEGY = "fixed-window"
         self.RATELIMIT_HEADERS_ENABLED = True
+        # If Redis is briefly down, let requests through rather than block all sign-in.
+        # The per-code and per-day limits in the database still apply.
+        self.RATELIMIT_SWALLOW_ERRORS = True
 
         if overrides:
             for k, v in overrides.items():

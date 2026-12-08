@@ -329,11 +329,19 @@ def test_owner_can_reject_phone_change(app, seeded):
     assert last_code(app, "+2348039990000") is None
 
 
-def test_staff_phone_change_needs_code_from_new_number(app, seeded):
+def test_staff_phone_change_needs_owner_approval_and_code_from_new_number(app, seeded):
+    owner_session = sign_in(app, OWNER)
     c = admin_sign_in(app, MUSA)
-    assert patch(c, f"/users/{user(SANI).id}", {"phone": "0803 777 0001"}).status_code == 200
+    r = patch(c, f"/users/{user(SANI).id}", {"phone": "0803 777 0001"})
+    assert r.status_code == 200
     db.session.expire_all()
     assert user(SANI).phone == SANI
+    post(app.test_client(), "/auth/otp/send", {"phone": "+2348037770001"})
+    assert last_code(app, "+2348037770001") is None  # not before an Owner approves
+    assert (
+        post(owner_session, f"/user-changes/{r.json['pendingApprovals'][0]}/decide", {"approve": True}).status_code
+        == 200
+    )
     new = sign_in(app, "+2348037770001")
     assert new.get(API + "/me").json["user"]["name"] == "Sani Danjuma"
     assert any("phone number was changed" in n.text for n in db.session.execute(select(Notification)).scalars())

@@ -3,8 +3,9 @@
 
 - An Admin cannot change their own roles or remove themselves.
 - Granting `owner` needs an Owner's approval.
-- A phone change takes effect only after the person signs in with a code sent to the
-  new number; if they hold `owner`, an Owner must approve it first. The old number is told.
+- A phone change needs an Owner's approval, then takes effect only when the person signs
+  in with a code sent to the new number. The old number is told by SMS. (Otherwise an
+  Admin could point any PO's or Owner's account at a phone they hold.)
 - Granting `po` and every change to an Owner's account notify all Owners.
 """
 
@@ -203,30 +204,20 @@ def update_user(user_id, name=None, phone=None, roles: set[str] | None = None, w
             user_id=user.id,
             kind="phone",
             new_phone=phone,
-            status="pending" if target_is_owner else "approved",
+            status="pending",  # an Owner approves every phone change
             requested_by=g.user.id,
         )
         db.session.add(req)
         db.session.flush()
         pending.append(str(req.id))
         changes["phone"] = "requested"
-        owners = active_users_with_role("owner")
-        if target_is_owner:
-            notify(
-                owners,
-                "info",
-                f"{g.user.name} asked to change {user.name}'s phone number. Approve or reject.",
-                user_change_id=req.id,
-                subject_user_id=user.id,
-            )
-        else:
-            notify(
-                owners,
-                "info",
-                f"{g.user.name} started a phone number change for {user.name}.",
-                user_change_id=req.id,
-                subject_user_id=user.id,
-            )
+        notify(
+            active_users_with_role("owner"),
+            "info",
+            f"{g.user.name} asked to change {user.name}'s phone number. Approve or reject.",
+            user_change_id=req.id,
+            subject_user_id=user.id,
+        )
 
     if target_is_owner and changes:
         notify(
