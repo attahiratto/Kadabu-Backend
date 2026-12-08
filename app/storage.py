@@ -18,23 +18,26 @@ DOWNLOAD_SECONDS = 600
 class StoredObject:
     size: int
     content_type: str
+    data: bytes | None = None
 
 
 class MemoryStorage:
     def __init__(self):
         self.objects: dict[str, StoredObject] = {}
 
+    # In development the app posts the photo to the API itself (app/blueprints/dev_storage.py),
+    # so the whole upload flow works without a bucket. Photos are lost when the server restarts.
     def presign_upload(self, key: str, mime: str, max_bytes: int) -> dict:
-        return {"url": "memory://upload", "fields": {"key": key, "Content-Type": mime}, "maxBytes": max_bytes}
+        return {"url": "/api/v1/dev/uploads", "fields": {"key": key, "Content-Type": mime}, "maxBytes": max_bytes}
 
-    def put(self, key: str, size: int, content_type: str) -> None:  # stands in for the phone's upload
-        self.objects[key] = StoredObject(size, content_type)
+    def put(self, key: str, size: int, content_type: str, data: bytes | None = None) -> None:
+        self.objects[key] = StoredObject(size, content_type, data)
 
     def head(self, key: str) -> StoredObject | None:
         return self.objects.get(key)
 
     def presign_download(self, key: str) -> str:
-        return f"memory://download/{key}"
+        return f"/api/v1/dev/files/{key}"
 
 
 class S3Storage:

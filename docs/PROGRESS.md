@@ -9,7 +9,7 @@
 | 5 Stock requests and spot checks | Done | `tests/test_phase5_stock_requests.py` (20), report in `app/services/reports.py` |
 | 6 Point of sale and expenses | Done | `tests/test_phase6_sales_expenses.py` (28), `scripts/load_sales.py`, migration 0003 |
 | 7 Notifications, push and reports | Done | `tests/test_phase7_notifications.py` (13), `app/push.py`, `app/jobs/push.py` |
-| 8 Connect the app and go live | Not started | — |
+| 8 Connect the app and go live | App connected; go-live blocked on SMS provider | `tests/test_phase8_app_state.py` (7), `docs/GO_LIVE.md` |
 
 Organisation level added after phase 3 (`tests/test_organisations.py`, 6 tests). New top-level tables in later phases need `organisation_id = org_fk()`.
 

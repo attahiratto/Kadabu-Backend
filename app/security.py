@@ -21,7 +21,9 @@ def init_security(app) -> None:
         if origin is not None and origin.rstrip("/") != allowed_origin:
             raise ApiError(403, "FORBIDDEN", "Request refused.")
         # JSON only: HTML forms cannot send application/json without a CORS preflight.
-        if request.content_length and not request.is_json:
+        # The development photo upload (memory storage only) takes the bucket's form format.
+        dev_upload = request.path == "/api/v1/dev/uploads" and app.config.get("STORAGE_BACKEND") == "memory"
+        if request.content_length and not request.is_json and not dev_upload:
             raise ApiError(415, "VALIDATION", "Send JSON.")
 
     @app.after_request
