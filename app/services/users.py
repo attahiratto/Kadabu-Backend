@@ -41,7 +41,9 @@ def role_warnings(roles: set[str]) -> list[str]:
 
 
 def get_user(user_id: uuid.UUID, lock: bool = False) -> User:
-    q = select(User).where(User.id == user_id, User.removed_at.is_(None))
+    q = select(User).where(
+        User.id == user_id, User.organisation_id == g.user.organisation_id, User.removed_at.is_(None)
+    )
     if lock:
         q = q.with_for_update()
     user = db.session.execute(q).scalar_one_or_none()
@@ -61,7 +63,7 @@ def _check_warehouse(roles: set[str], warehouse_id) -> uuid.UUID | None:
             {"fields": [{"field": "warehouseId", "problem": "required"}]},
         )
     wh = db.session.get(Warehouse, warehouse_id)
-    if wh is None or wh.archived_at is not None:
+    if wh is None or wh.archived_at is not None or wh.organisation_id != g.user.organisation_id:
         raise ApiError(
             400,
             "VALIDATION",
@@ -86,7 +88,12 @@ def _ensure_one_left(role: str, losing_user_id) -> None:
         select(func.count())
         .select_from(UserRole)
         .join(User, User.id == UserRole.user_id)
-        .where(UserRole.role == role, User.removed_at.is_(None), User.id != losing_user_id)
+        .where(
+            UserRole.role == role,
+            User.organisation_id == g.user.organisation_id,
+            User.removed_at.is_(None),
+            User.id != losing_user_id,
+        )
     ).scalar_one()
     if remaining == 0:
         label = "Business Owner" if role == "owner" else "Admin"

@@ -6,12 +6,13 @@ from sqlalchemy import BigInteger, CheckConstraint, Index, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import db
-from ._types import fk, now_col, ts, uuid_pk
+from ._types import fk, now_col, org_fk, ts, uuid_pk
 
 
 class ExpenseClaim(db.Model):
     __tablename__ = "expense_claims"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     type_id: Mapped[uuid.UUID] = fk("expense_types.id", nullable=False)
     amount_naira: Mapped[int] = mapped_column(BigInteger, nullable=False)
     claimed_by: Mapped[uuid.UUID] = fk("users.id", nullable=False)

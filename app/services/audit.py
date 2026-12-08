@@ -11,6 +11,7 @@ def audit(action: str, entity: str, entity_id, data: dict | None = None, actor=N
     session = getattr(g, "session", None)
     db.session.add(
         AuditLog(
+            organisation_id=actor.organisation_id if actor is not None else None,  # else filled in on save
             actor_id=actor.id if actor is not None else None,
             actor_role=role or (session.active_role if session is not None else None),
             action=action,

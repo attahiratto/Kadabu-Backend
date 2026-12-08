@@ -2,12 +2,12 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, Sequence, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, Sequence, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import db
-from ._types import fk, movement_kind_enum, now_col, ts, uuid_pk
+from ._types import fk, movement_kind_enum, now_col, org_fk, ts, uuid_pk
 
 stock_request_number_seq = Sequence("stock_request_number_seq", metadata=db.metadata)
 
@@ -81,7 +81,8 @@ class StockMovement(db.Model):  # append-only ledger
 class StockRequest(db.Model):
     __tablename__ = "stock_requests"
     id: Mapped[uuid.UUID] = uuid_pk()
-    number: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    organisation_id: Mapped[uuid.UUID] = org_fk()
+    number: Mapped[str] = mapped_column(Text, nullable=False)
     warehouse_id: Mapped[uuid.UUID] = fk("warehouses.id", nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
@@ -94,6 +95,7 @@ class StockRequest(db.Model):
     decision_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = now_col()
     __table_args__ = (
+        UniqueConstraint("organisation_id", "number", name="sr_org_number"),
         CheckConstraint("kind IN ('loss','count')", name="sr_kind"),
         # 'cancelled' = superseded by a later correction to the same stock (audit M2).
         CheckConstraint("status IN ('pending','approved','rejected','cancelled')", name="sr_status"),
@@ -114,6 +116,7 @@ class StockRequestLine(db.Model):
 class SpotCheck(db.Model):
     __tablename__ = "spot_checks"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     warehouse_id: Mapped[uuid.UUID] = fk("warehouses.id", nullable=False)
     done_by: Mapped[uuid.UUID] = fk("users.id", nullable=False)
     applied_at: Mapped[datetime | None] = ts()

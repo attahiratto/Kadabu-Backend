@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from ..errors import ApiError
 from ..extensions import db
-from ..models import Session, User, UserChangeRequest
+from ..models import Organisation, Session, User, UserChangeRequest
 from ..services.audit import audit
 from ..services.notifications import active_users_with_role, notify, notify_admins_security
 from .hashing import hash_secret, verify_secret
@@ -77,7 +77,8 @@ def verify_and_sign_in(phone: str, code: str) -> dict:
         req.applied_at = now()
         revoke_all_sessions(user.id)
         audit("user.phone.applied", "user", user.id, {"old": old_phone[-4:], "new": phone[-4:]}, actor=user)
-        recipients = active_users_with_role("owner") + active_users_with_role("admin")
+        org = user.organisation_id
+        recipients = active_users_with_role("owner", org) + active_users_with_role("admin", org)
         notify(
             recipients, "info", f"{user.name}'s phone number was changed.", actor_id=user.id, subject_user_id=user.id
         )
@@ -94,7 +95,7 @@ def verify_and_sign_in(phone: str, code: str) -> dict:
         user.invite_expires = None
         audit("user.joined", "user", user.id, actor=user)
         notify(
-            active_users_with_role("admin"),
+            active_users_with_role("admin", user.organisation_id),
             "joined",
             f"{user.name} joined with their invite code.",
             actor_id=user.id,
@@ -141,8 +142,10 @@ def signin_body(user: User, session: Session) -> dict:
 
 
 def user_public(user: User) -> dict:
+    org = db.session.get(Organisation, user.organisation_id)
     return {
         "id": str(user.id),
+        "organisation": {"id": str(org.id), "name": org.name},
         "name": user.name,
         "phone": user.phone,
         "roles": sorted(user.roles),
@@ -184,7 +187,10 @@ def register_pin_failure(user: User) -> None:
         user.pin_failed = 0
         user.pin_locked_until = now() + timedelta(minutes=PIN_LOCK_MINUTES)
         db.session.flush()
-        notify_admins_security(f"PIN sign-in for {user.name} locked after {PIN_LOCK_TRIES} wrong PINs.")
+        notify_admins_security(
+            f"PIN sign-in for {user.name} locked after {PIN_LOCK_TRIES} wrong PINs.",
+            organisation_id=user.organisation_id,
+        )
 
 
 def set_first_pin(user: User, session: Session, pin: str) -> dict:

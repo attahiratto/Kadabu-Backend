@@ -2,17 +2,18 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, Index, Integer, Text
+from sqlalchemy import BigInteger, CheckConstraint, Index, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import db
-from ._types import fk, now_col, ts, uuid_pk
+from ._types import fk, now_col, org_fk, ts, uuid_pk
 
 
 class Warehouse(db.Model):
     __tablename__ = "warehouses"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     state: Mapped[str] = mapped_column(Text, nullable=False)
     city: Mapped[str] = mapped_column(Text, nullable=False)
@@ -23,6 +24,7 @@ class Warehouse(db.Model):
 class Product(db.Model):
     __tablename__ = "products"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     price_naira: Mapped[int] = mapped_column(BigInteger, nullable=False)
     created_at: Mapped[datetime] = now_col()
@@ -32,19 +34,22 @@ class Product(db.Model):
 
 class ExpenseType(db.Model):
     __tablename__ = "expense_types"
+    __table_args__ = (UniqueConstraint("organisation_id", "name", name="expense_types_org_name"),)
     id: Mapped[uuid.UUID] = uuid_pk()
-    name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    organisation_id: Mapped[uuid.UUID] = org_fk()
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     archived_at: Mapped[datetime | None] = ts()
 
 
 class Driver(db.Model):
     __tablename__ = "drivers"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     phone: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[uuid.UUID | None] = fk("users.id")
     created_at: Mapped[datetime] = now_col()
-    __table_args__ = (Index("drivers_phone", "phone", unique=True),)
+    __table_args__ = (Index("drivers_org_phone", "organisation_id", "phone", unique=True),)
 
 
 class File(db.Model):

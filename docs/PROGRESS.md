@@ -11,5 +11,7 @@
 | 7 Notifications, push and reports | Not started | — |
 | 8 Connect the app and go live | Not started | — |
 
+Organisation level added after phase 3 (`tests/test_organisations.py`, 6 tests). New top-level tables in later phases need `organisation_id = org_fk()`.
+
 Files later phases build on: `app/models/`, `app/rules/`, `app/services/stock.py`, `app/auth/`,
 `app/services/notifications.py`, `app/services/audit.py`, `app/schemas/base.py`.

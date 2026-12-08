@@ -24,6 +24,7 @@ suggested answer is used until you decide otherwise.
 | Stock code | `move_stock()` creates missing rows, locks in a fixed order, retries deadlocks. | H6 |
 | Rate limits | Shared Redis storage, per-phone limits first, `TRUSTED_PROXIES` for the real client IP, OTP row locked on verify. | H7 |
 | Idempotency | `client_ref` is unique per user and tied to a hash of the request. | H8 |
+| Organisations | New top level: an `organisations` table with one row, Kadabu. Every top-level record (people, warehouses, products, expense types, drivers, customers, orders, sales, stock requests, spot checks, expense claims, audit log) carries `organisation_id`. Child rows belong through their parent. Numbers and names are unique per organisation. Future-proofing only: the app never creates a second organisation. | Faiz, 8 Dec |
 | Smaller fixes | See the audit report for M2–M17 and L1–L13; each is reflected in the relevant section below. | M, L |
 
 
@@ -235,6 +236,7 @@ The schema below is the target. Money is stored as whole naira in `bigint`, quan
 
 | Group | Tables |
 | --- | --- |
+| Organisation (top level) | `organisations` |
 | People and access | `users`, `user_roles`, `sessions`, `otp_codes`, `audit_log` |
 | Setup | `warehouses`, `products`, `expense_types`, `drivers` |
 | Orders | `orders`, `order_items`, `order_events` |
@@ -542,6 +544,8 @@ CREATE TABLE files (
 ```
 
 Create tables in dependency order in the real migration (for example `files` and `warehouses` before `users` and `orders`); the listing above is grouped for reading.
+
+**Organisations.** Above everything sits `organisations (id, name, slug, created_at, archived_at)`, holding one row: Kadabu (`slug = 'kadabu'`). These tables carry `organisation_id uuid NOT NULL REFERENCES organisations(id)`: `users`, `audit_log`, `warehouses`, `products`, `expense_types`, `drivers`, `orders`, `stock_requests`, `spot_checks`, `customers`, `sales`, `expense_claims`. Every other table belongs to an organisation through its parent (an order item through its order, a ledger row through its warehouse, a session through its user). `orders.number`, `sales.number`, `stock_requests.number`, `expense_types.name` and `drivers.phone` are unique per organisation. A person's phone stays unique across the whole database, so sign-in by phone needs no organisation picker; revisit this if one person ever works for two organisations. Migration `0002_organisations.py` added this without removing anything and put all existing rows under Kadabu.
 
 **Changes to the schema in v2.** The migration `migrations/versions/0001_initial_schema.py` in the repository is the source of truth; it differs from the listing above as follows.
 
@@ -1092,7 +1096,7 @@ The app handles stock worth millions of naira, so treat it like a money system: 
 - [ ] The app refuses to start outside development/test with `OTP_DEV_CODE`, console SMS, no Redis, a short `SECRET_KEY` or a non-https origin.
 - [ ] Request schemas are strict: no type coercion, unknown fields refused, upper bounds on quantities, amounts and list sizes.
 - [ ] Push endpoints limited to known push services.
-- [ ] Every query scoped by the caller's role and warehouse in the service layer; a Manager asking for another warehouse's order gets `404`.
+- [ ] Every query scoped by the caller's organisation, role and warehouse in the service layer; a Manager asking for another warehouse's order gets `404`, and a record from another organisation is always `404`.
 - [ ] Secrets only in environment variables; `.env` never committed. Validate config at start-up.
 - [ ] Database user for the API cannot `UPDATE`/`DELETE` append-only tables or run DDL. Migrations run as a separate user.
 - [ ] Private storage bucket; signed URLs only; strip photo location data on upload where possible.
@@ -1183,6 +1187,7 @@ Non-negotiable rules
 - An Admin never changes their own roles; owner grants and phone changes need an Owner's approval.
 - Spot checks apply the difference found at check time, never "set stock to counted".
 - Business rules live in app/services/, not in view functions.
+- Every top-level record has organisation_id; every query filters by the signed-in user's organisation. Kadabu is the only organisation; never create another.
 
 How to answer me
 - I copy your code into files myself, so always give COMPLETE files, each starting

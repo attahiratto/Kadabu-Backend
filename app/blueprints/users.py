@@ -2,7 +2,7 @@
 import uuid
 from typing import Literal
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, g, jsonify
 from pydantic import Field, field_validator
 from sqlalchemy import select
 
@@ -47,7 +47,11 @@ class Decide(Strict):
 @bp.get("/users")
 @requires("people.manage")
 def list_users():
-    rows = db.session.execute(select(User).where(User.removed_at.is_(None)).order_by(User.name)).scalars()
+    rows = db.session.execute(
+        select(User)
+        .where(User.organisation_id == g.user.organisation_id, User.removed_at.is_(None))
+        .order_by(User.name)
+    ).scalars()
     return jsonify({"items": [svc.user_out(u) for u in rows]})
 
 
@@ -91,7 +95,10 @@ def invite_code(user_id):
 @requires("user_changes.decide")
 def list_changes():
     rows = db.session.execute(
-        select(UserChangeRequest).where(UserChangeRequest.status == "pending").order_by(UserChangeRequest.created_at)
+        select(UserChangeRequest)
+        .join(User, User.id == UserChangeRequest.user_id)
+        .where(User.organisation_id == g.user.organisation_id, UserChangeRequest.status == "pending")
+        .order_by(UserChangeRequest.created_at)
     ).scalars()
     return jsonify(
         {

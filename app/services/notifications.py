@@ -13,10 +13,16 @@ from ..extensions import db
 from ..models import Notification, User, UserRole
 
 
-def active_users_with_role(role: str) -> list[User]:
+def active_users_with_role(role: str, organisation_id=None) -> list[User]:
+    """Active people holding a role, in the given (default: current) organisation."""
+    from ..tenancy import current_organisation_id
+
+    org = organisation_id or current_organisation_id()
     return list(
         db.session.execute(
-            select(User).join(UserRole).where(UserRole.role == role, User.removed_at.is_(None))
+            select(User)
+            .join(UserRole)
+            .where(UserRole.role == role, User.organisation_id == org, User.removed_at.is_(None))
         ).scalars()
     )
 
@@ -37,12 +43,20 @@ def notify_role(role: str, kind: str, text: str, **links) -> int:
     return notify(active_users_with_role(role), kind, text, **links)
 
 
-def notify_admins_security(text: str, phone: str | None = None) -> None:
-    """Security alerts to every active Admin, in their own transaction."""
+def notify_admins_security(text: str, phone: str | None = None, organisation_id=None) -> None:
+    """Security alerts to every active Admin of the person's organisation, in their own transaction."""
     subject = None
     if phone:
         subject = db.session.execute(
-            select(User.id).where(User.phone == phone, User.removed_at.is_(None))
+            select(User).where(User.phone == phone, User.removed_at.is_(None))
         ).scalar_one_or_none()
-    notify(active_users_with_role("admin"), "alert", text, actor_id=None, subject_user_id=subject)
+        if subject is not None:
+            organisation_id = subject.organisation_id
+    notify(
+        active_users_with_role("admin", organisation_id),
+        "alert",
+        text,
+        actor_id=None,
+        subject_user_id=subject.id if subject is not None else None,
+    )
     db.session.commit()

@@ -18,3 +18,5 @@ Items marked "default" are business rules waiting for the business to confirm.
 | Rate limiter lets requests through if Redis is briefly down; database code limits still apply. | Built | `app/config.py` |
 | Phone numbers are normalised with a small built-in function, not the `phonenumbers` library. | Built | `app/phones.py` |
 | SMS provider not chosen; `app/sms.py` has a console sender for development only. | Open | `app/sms.py` |
+| Organisations above everything, with Kadabu as the only one; top-level tables carry `organisation_id`; numbers and names unique per organisation. | Built (Faiz, 8 Dec 2026) | `app/models/organisations.py`, `app/tenancy.py`, migration 0002 |
+| A phone number stays unique across all organisations, so sign-in needs no organisation picker. | Built; revisit if one person works for two organisations | `app/models/people.py` |

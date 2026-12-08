@@ -2,12 +2,12 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, Sequence, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, Sequence, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import db
-from ._types import fk, now_col, ts, uuid_pk
+from ._types import fk, now_col, org_fk, ts, uuid_pk
 
 sale_number_seq = Sequence("sale_number_seq", start=1001, metadata=db.metadata)
 
@@ -15,6 +15,7 @@ sale_number_seq = Sequence("sale_number_seq", start=1001, metadata=db.metadata)
 class Customer(db.Model):
     __tablename__ = "customers"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     phone: Mapped[str | None] = mapped_column(Text)
     warehouse_id: Mapped[uuid.UUID] = fk("warehouses.id", nullable=False)
@@ -31,7 +32,8 @@ class Customer(db.Model):
 class Sale(db.Model):
     __tablename__ = "sales"
     id: Mapped[uuid.UUID] = uuid_pk()
-    number: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    organisation_id: Mapped[uuid.UUID] = org_fk()
+    number: Mapped[str] = mapped_column(Text, nullable=False)
     warehouse_id: Mapped[uuid.UUID] = fk("warehouses.id", nullable=False)
     sold_by: Mapped[uuid.UUID] = fk("users.id", nullable=False)
     customer_id: Mapped[uuid.UUID | None] = fk("customers.id")
@@ -47,6 +49,7 @@ class Sale(db.Model):
     request_hash: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = now_col()
     __table_args__ = (
+        UniqueConstraint("organisation_id", "number", name="sales_org_number"),
         CheckConstraint("total_naira > 0", name="sales_total_pos"),
         CheckConstraint("paid_naira >= 0 AND paid_naira <= total_naira", name="sales_paid_range"),
         CheckConstraint("pay_mode IN ('full','deposit','later')", name="sales_pay_mode"),

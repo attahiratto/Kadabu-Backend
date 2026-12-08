@@ -24,6 +24,10 @@ def fk(target: str, nullable: bool = True, **kw) -> Mapped:
     return mapped_column(UUID(as_uuid=True), ForeignKey(target), nullable=nullable, **kw)
 
 
+def org_fk() -> Mapped[uuid.UUID]:
+    return mapped_column(UUID(as_uuid=True), ForeignKey("organisations.id"), nullable=False, index=True)
+
+
 def now_col() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
