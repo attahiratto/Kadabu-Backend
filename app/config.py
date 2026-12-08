@@ -1,0 +1,84 @@
+# app/config.py
+"""Settings from environment variables, checked at start-up.
+
+The app refuses to start with an unsafe production configuration (audit C5).
+"""
+
+import os
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+def _bool(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+class Config:
+    def __init__(self, overrides: dict | None = None):
+        env = dict(os.environ)
+        if overrides:
+            env.update({k: v for k, v in overrides.items() if isinstance(v, str)})
+        self.APP_ENV = env.get("APP_ENV", "development").lower()  # development | test | staging | production
+        self.SECRET_KEY = env.get("SECRET_KEY", "")
+        self.SQLALCHEMY_DATABASE_URI = env.get("DATABASE_URL", "")
+        self.REDIS_URL = env.get("REDIS_URL", "")
+        self.APP_ORIGIN = env.get("APP_ORIGIN", "http://localhost:5173")
+        self.OTP_DEV_CODE = env.get("OTP_DEV_CODE") or None
+        self.SMS_PROVIDER = env.get("SMS_PROVIDER", "console")
+        self.DISPLAY_TZ = env.get("DISPLAY_TZ", "Africa/Lagos")
+        self.INVITE_DAYS = int(env.get("INVITE_DAYS", "7"))
+        self.TRUSTED_PROXIES = int(env.get("TRUSTED_PROXIES", "0"))  # exact number of proxies in front (H7)
+        self.RATELIMIT_ENABLED = not _bool(env.get("RATELIMIT_DISABLED"))
+        self.VERSION = env.get("APP_VERSION", "dev")
+
+        self.SESSION_COOKIE_NAME = "kadabu_session"
+        self.SESSION_COOKIE_SECURE = self.APP_ENV in {"staging", "production"}
+        self.MAX_CONTENT_LENGTH = 256 * 1024  # JSON bodies only; photos go straight to storage
+        self.SQLALCHEMY_ENGINE_OPTIONS = {
+            "pool_pre_ping": True,
+            # A stuck query or lock must not hold a worker forever (audit L11, H6).
+            "connect_args": {"options": "-c statement_timeout=15000 -c lock_timeout=5000"},
+        }
+        self.RATELIMIT_STORAGE_URI = self.REDIS_URL or "memory://"
+        self.RATELIMIT_STRATEGY = "fixed-window"
+        self.RATELIMIT_HEADERS_ENABLED = True
+
+        if overrides:
+            for k, v in overrides.items():
+                setattr(self, k, v)
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
+
+    @property
+    def dev_shortcuts_allowed(self) -> bool:
+        """Dev sign-in code, console SMS and `flask seed` only work here."""
+        return self.APP_ENV in {"development", "test"}
+
+    def validate(self) -> None:
+        problems = []
+        if not self.SQLALCHEMY_DATABASE_URI:
+            problems.append("DATABASE_URL is not set")
+        if self.APP_ENV not in {"development", "test", "staging", "production"}:
+            problems.append(f"APP_ENV={self.APP_ENV!r} is not one of development, test, staging, production")
+        if self.APP_ENV in {"staging", "production"}:
+            if len(self.SECRET_KEY) < 32:
+                problems.append("SECRET_KEY must be at least 32 characters")
+            if not self.REDIS_URL:
+                problems.append("REDIS_URL is required so rate limits are shared by all workers")
+            if not self.APP_ORIGIN.startswith("https://"):
+                problems.append("APP_ORIGIN must be https")
+            if self.SMS_PROVIDER == "console":
+                problems.append("SMS_PROVIDER=console only works in development and test")
+            if not self.RATELIMIT_ENABLED:
+                problems.append("rate limits cannot be disabled outside development and test")
+        if self.OTP_DEV_CODE and not self.dev_shortcuts_allowed:
+            problems.append("OTP_DEV_CODE must be unset outside development and test")
+        if problems:
+            raise ConfigError("Unsafe or incomplete configuration: " + "; ".join(problems))
+
+    def as_flask_dict(self) -> dict:
+        return {k: getattr(self, k) for k in dir(self) if k.isupper()}
