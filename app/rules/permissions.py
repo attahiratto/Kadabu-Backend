@@ -31,6 +31,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Sales
     "sales.make": frozenset({"pos"}),
     "sales.read": frozenset({"pos", "owner"}),
+    "sales.void_decide": frozenset({"po"}),
+    "customers.manage": frozenset({"pos"}),
     # Expenses
     "expenses.claim": frozenset({"po"}),
     "expenses.read": frozenset({"po", "owner"}),
@@ -41,6 +43,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Reports
     "reports.owner": frozenset({"owner"}),
     "reports.stock_differences": frozenset({"owner", "po"}),
+    "auth.owner_pin": frozenset({"owner"}),
 }
 
 # Roles whose data is limited to the user's own warehouse.

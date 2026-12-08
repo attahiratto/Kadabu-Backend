@@ -213,6 +213,7 @@ def create_count(lines, reason: str, note: str, file_id) -> StockRequest:
 
 def decide(ref: str, approve: bool, note) -> StockRequest:
     expire_old()
+    db.session.commit()  # the expiry stands even if this decision is refused
     req = load_request(ref, lock=True)
     if req.status != "pending":
         raise ApiError(

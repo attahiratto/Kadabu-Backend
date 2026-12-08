@@ -230,3 +230,42 @@ def switch_role(user: User, session: Session, role: str, pin: str | None) -> dic
     audit("auth.role.switch", "user", user.id, {"from": old, "to": role}, role=role)
     db.session.commit()
     return signin_body(user, session)
+
+
+# ---- Owner PIN, asked before approving or paying a claim (audit M9, confirmed) ----
+
+OWNER_PIN_SETUP_MINUTES = 15
+
+
+def set_owner_pin(user: User, session: Session, pin: str) -> None:
+    """First PIN for an Owner: only from a session started by an SMS code in the last 15 minutes."""
+    locked = db.session.get(User, user.id, with_for_update=True)
+    if not locked.has_role("owner"):
+        raise ApiError(403, "FORBIDDEN", "Only Owners set a PIN here.")
+    if locked.pin_hash is not None:
+        raise ApiError(403, "FORBIDDEN", "Your PIN is already set.")
+    if session.created_at < now() - timedelta(minutes=OWNER_PIN_SETUP_MINUTES):
+        raise ApiError(403, "PIN_REQUIRED", "Sign in again with a new code to set your PIN.")
+    locked.pin_hash = hash_secret(pin)
+    audit("auth.owner_pin.set", "user", user.id, role="owner")
+    db.session.commit()
+
+
+def check_pin(user: User, pin: str | None) -> None:
+    """Verify the person's PIN in its own transaction; wrong tries count toward the lock."""
+    locked = db.session.get(User, user.id, with_for_update=True)
+    if locked.pin_hash is None:
+        db.session.commit()
+        raise ApiError(403, "PIN_REQUIRED", "Set your PIN first.")
+    if locked.pin_locked_until and locked.pin_locked_until > now():
+        db.session.commit()
+        raise ApiError(429, "TOO_MANY_TRIES", "Your PIN is locked. Try again later.")
+    if pin is None:
+        db.session.commit()
+        raise ApiError(403, "PIN_REQUIRED", "Enter your PIN.")
+    if not verify_secret(locked.pin_hash, pin):
+        register_pin_failure(locked)
+        db.session.commit()
+        raise ApiError(401, "PIN_WRONG", "That PIN is wrong.")
+    locked.pin_failed = 0
+    db.session.commit()

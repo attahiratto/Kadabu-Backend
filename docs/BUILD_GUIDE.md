@@ -894,6 +894,7 @@ Errors return `{ "error": { "code": "INSUFFICIENT_STOCK", "message": "Only 12 pa
 | Auth | `POST /auth/invite` | public | Phone + invite code → sends SMS code for first sign-in. |
 | Auth | `POST /auth/admin/pin` | public | Phone + PIN → then OTP. With no PIN yet: sends an OTP for PIN setup. |
 | Auth | `POST /auth/admin/pin/set` | signed in after setup OTP | Set the first PIN. |
+| Auth | `POST /auth/owner/pin` | owner, signed in less than 15 minutes ago | Set the Owner PIN used to approve and pay claims (once). |
 | Auth | `POST /auth/role` | signed in | Switch active role (PIN for admin). |
 | Auth | `POST /auth/logout` | signed in | End session. |
 | Me | `GET /me` | signed in | User, roles, active role, warehouse. |
@@ -926,15 +927,15 @@ Errors return `{ "error": { "code": "INSUFFICIENT_STOCK", "message": "Only 12 pa
 | Stock | `POST /spot-checks`, `POST /spot-checks/:id/apply`, `GET /spot-checks` | po not managing that warehouse (owner may read) | Spot checks. |
 | Sales | `POST /sales`, `GET /sales`, `GET /sales/:ref` | pos (create); pos, owner (read) | Sales. |
 | Sales | `POST /sales/:ref/payments` | pos | Balance payment. |
-| Sales | `POST /sales/:ref/void-request`, `POST /sales/:ref/void` | pos (ask); po (approve) | Void a wrong sale. |
+| Sales | `POST /sales/:ref/void-request`, `POST /sales/:ref/void` (`{approve, note}`), `GET /sales/void-requests` | pos (ask); po (decide, list) | Void a wrong sale. |
 | Sales | `GET /sales/owed` | pos, owner | Money still owed. |
 | Sales | `GET /sales/:ref/receipt` | pos, owner | Receipt data. |
 | Sales | `GET/POST /customers` | pos | Find or add a wholesaler. |
 | Expenses | `POST /expenses`, `GET /expenses` | po (own); owner (all) | Claims. |
-| Expenses | `POST /expenses/:id/approve`, `/reject`, `/pay` | owner | Decide and pay. |
+| Expenses | `POST /expenses/:id/approve`, `/reject`, `/pay` | owner | Decide and pay (approve and pay need `pin`). |
 | Reports | `GET /reports/overview` | owner | Packs received this week, stock per warehouse, sales today, orders moving, claims waiting. |
 | Reports | `GET /reports/stock-differences` | owner, po | Losses and count fixes. |
-| Reports | `GET /reports/expenses`, `GET /reports/sales` | owner | Totals. |
+| Reports | `GET /reports/expenses`, `GET /reports/sales-today`, `GET /reports/sales` | owner | Totals. |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all` | signed in | Bell. |
 | Push | `POST /push/subscribe`, `DELETE /push/subscribe` | signed in | Web Push. |
 | Files | `POST /uploads` | signed in (by role per kind) | Get a pre-signed upload URL; returns `fileId`. |
