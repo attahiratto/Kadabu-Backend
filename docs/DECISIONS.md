@@ -1,0 +1,20 @@
+# Decisions
+
+Differences from the original build guide, from the production-readiness audit (8 Dec 2026).
+Items marked "default" are business rules waiting for the business to confirm.
+
+| Decision | Status | Where |
+| --- | --- | --- |
+| Sign-in codes are 6 digits; 10 wrong codes per phone per day, then a lock and an Admin alert. | Built | `app/auth/otp.py` |
+| Session tokens hashed with SHA-256, not Argon2 (salted hashes can't be looked up). | Built | `app/auth/hashing.py` |
+| Admin PIN set only after the SMS code. | Built | `app/auth/service.py` |
+| An Admin can't change their own roles. Granting `owner` and every phone change need an Owner's approval; a new number works only after a code sent to it. | Built (default) | `app/services/users.py` |
+| Counter is never the placing PO or the handover recorder; a decider is never the counter. | Rule + DB CHECK built; endpoints in phase 4 | `app/rules/deciders.py` |
+| Shortages at handover are decided by an Owner; after handover by the placing PO. | Rule built (default) | `app/rules/deciders.py` |
+| Spot checks apply `counted − system at check time`; expire after 24 hours; checker can't manage that warehouse. | Rule built; endpoints in phase 5 (24 h is default) | `app/rules/deciders.py`, guide |
+| Orders can be cancelled before departure. | Default, phase 4 | guide |
+| Sale voiding is built before go-live. | Default, phase 6 | guide |
+| Owners use a PIN before approving or paying claims. | Default, phase 6 | guide |
+| Rate limiter lets requests through if Redis is briefly down; database code limits still apply. | Built | `app/config.py` |
+| Phone numbers are normalised with a small built-in function, not the `phonenumbers` library. | Built | `app/phones.py` |
+| SMS provider not chosen; `app/sms.py` has a console sender for development only. | Open | `app/sms.py` |
