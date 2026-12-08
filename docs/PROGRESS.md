@@ -5,7 +5,7 @@
 | 1 Foundation | Done | `tests/test_phase1_foundation.py` (33) |
 | 2 Sign-in, sessions, people, setup | Done | `tests/test_phase2_signin.py` (47) |
 | 3 Stock ledger | Done | `tests/test_phase3_stock.py` (27), `scripts/load_stock.py` |
-| 4 Orders and mismatches | Not started | — |
+| 4 Orders and mismatches | Done | `tests/test_phase4_orders.py` (28), photo uploads in `app/services/files.py` |
 | 5 Stock requests and spot checks | Not started | — |
 | 6 Point of sale and expenses | Not started | — |
 | 7 Notifications, push and reports | Not started | — |

@@ -32,6 +32,11 @@ class Config:
         self.TRUSTED_PROXIES = int(env.get("TRUSTED_PROXIES", "0"))  # exact number of proxies in front (H7)
         self.RATELIMIT_ENABLED = not _bool(env.get("RATELIMIT_DISABLED"))
         self.VERSION = env.get("APP_VERSION", "dev")
+        self.STORAGE_BACKEND = env.get("STORAGE_BACKEND", "memory")  # memory (dev/test) | s3
+        self.STORAGE_ENDPOINT = env.get("STORAGE_ENDPOINT", "")
+        self.STORAGE_BUCKET = env.get("STORAGE_BUCKET", "")
+        self.STORAGE_KEY = env.get("STORAGE_KEY", "")
+        self.STORAGE_SECRET = env.get("STORAGE_SECRET", "")
 
         self.SESSION_COOKIE_NAME = "kadabu_session"
         self.SESSION_COOKIE_SECURE = self.APP_ENV in {"staging", "production"}
@@ -76,6 +81,10 @@ class Config:
                 problems.append("APP_ORIGIN must be https")
             if self.SMS_PROVIDER == "console":
                 problems.append("SMS_PROVIDER=console only works in development and test")
+            if self.STORAGE_BACKEND != "s3":
+                problems.append("STORAGE_BACKEND must be s3 outside development and test")
+            elif not (self.STORAGE_BUCKET and self.STORAGE_KEY and self.STORAGE_SECRET):
+                problems.append("STORAGE_BUCKET, STORAGE_KEY and STORAGE_SECRET are required")
             if not self.RATELIMIT_ENABLED:
                 problems.append("rate limits cannot be disabled outside development and test")
         if self.OTP_DEV_CODE and not self.dev_shortcuts_allowed:

@@ -6,16 +6,15 @@ Dec 8, 2026 · @Faiz · Revised after the production-readiness audit
 
 This version folds in the fixes from the production-readiness audit. Phases 1–3 are already
 built this way in the repository (branch `claude/project-thread-aif8yw`); phases 4–8 should follow
-this version. Items marked **(default)** are business rules the audit asked you to confirm; the
-suggested answer is used until you decide otherwise.
+this version. Items marked **(confirmed)** are business rules from the audit that Faiz confirmed on 8 Dec 2026.
 
 | Area | Change | Audit |
 | --- | --- | --- |
 | Sign-in codes | 6 digits, not 4. Only the newest code works. At most 10 wrong codes per phone per day, then a 24-hour lock and an alert to Admins. | C1 |
 | Separation of duties | The counter can never be the PO who placed the order or recorded the handover. A mismatch decider is never the counter. | C2 |
-| Shortage at handover | Decided by the Owner, not by the PO who recorded it. Shortages found after handover stay with the placing PO. **(default)** | H1 |
-| Admin powers | An Admin can't change their own roles. Granting `owner` and every phone change need an Owner's approval; a new number works only after a code sent to it; the old number is warned by SMS. Granting `po` notifies Owners. **(default)** | C3 |
-| Spot checks | Apply `counted − system at check time` to current stock, never "set to counted". Checks expire after 24 hours **(default)**. The checker can't be a Manager of that warehouse. | C4, M1 |
+| Shortage at handover | Decided by the Owner, not by the PO who recorded it. Shortages found after handover stay with the placing PO. **(confirmed)** | H1 |
+| Admin powers | An Admin can't change their own roles. Granting `owner` and every phone change need an Owner's approval; a new number works only after a code sent to it; the old number is warned by SMS. Granting `po` notifies Owners. **(confirmed)** | C3 |
+| Spot checks | Apply `counted − system at check time` to current stock, never "set to counted". Checks expire after 24 hours **(confirmed)**. The checker can't be a Manager of that warehouse. | C4, M1 |
 | Dev shortcuts | The app refuses to start outside development/test if `OTP_DEV_CODE` is set, SMS is `console`, Redis is missing or the origin isn't https. `flask seed` refuses outside development. | C5 |
 | Admin PIN | Set only after the SMS code proves the phone. Locks per phone+IP, plus an account lock with an alert. | H2, M16 |
 | Push | Endpoints must be https on a known push service; subscriptions are tied to the session and removed on logout. | H3 |
@@ -589,7 +588,7 @@ The whole app exists to stop stock and money going missing, so these rules live 
 | Decision | Who may decide | Never |
 | --- | --- | --- |
 | Order mismatch, short **after** handover (counted < handed) | The PO who placed the order. If that PO is removed, any other active PO. | The counter, Owner, Admin, anyone else. |
-| Order mismatch, short **at** handover (handed < ordered) **(default)** | An active Owner. | The PO who recorded the handover, the counter, Admin. |
+| Order mismatch, short **at** handover (handed < ordered) **(confirmed)** | An active Owner. | The PO who recorded the handover, the counter, Admin. |
 | Counting a delivery | The Manager chosen at arrival: active, same warehouse. | The PO who placed the order or recorded the handover, even if they also hold `manager`. |
 | Stock request (loss or count) | Any active PO other than the requester. | The requester, even if they also hold `po`. |
 | Spot check (do and apply) | Any active PO who is not a Manager of that warehouse. | Owner, Admin, Manager, POS; a PO who manages that warehouse. |
@@ -658,7 +657,7 @@ At `review`, the placing PO decides shortages found after handover; an Owner dec
 | Count, short | `POST /orders/:id/count` | `delivered` → `review` | Same | Any counted < ordered → reason required (Damaged in transit, Short-shipped by supplier, Missing on arrival, Other) and a photo of kind `damage` not used on any other record. | Set review fields. **No stock added.** Event `mismatch` with the photo. Notify the deciders from `mismatch_deciders` (placing PO, or Owners for a handover shortage) with a task; the Owner always gets at least info. |
 | Accept mismatch | `POST /orders/:id/review` `{decision:"accept"}` | `review` → `received` | `canDecideMismatch` | Optional note. | Add a `delivery` movement for the **counted** packs per product. Set `decided_*`, `received_at`. Event `accepted`. Notify counter, Owner. |
 | Ask for recount | `POST /orders/:id/review` `{decision:"recount"}` | `review` → `delivered` | `canDecideMismatch` | Optional note. | Clear `qty_counted` and review fields (they stay in the event log). Event `recount`. Notify the counter (task: Count again). |
-| Cancel | `POST /orders/:id/cancel` | `assigned` or `invoiced` → `cancelled` | PO who placed it | Reason required. | Set `cancelled_at`, `cancel_reason`. Event `cancelled`. Notify Managers and Owner. **(default: adopted)** |
+| Cancel | `POST /orders/:id/cancel` | `assigned` or `invoiced` → `cancelled` | PO who placed it | Reason required. | Set `cancelled_at`, `cancel_reason`. Event `cancelled`. Notify Managers and Owner. **(confirmed)** |
 | Change counter | `POST /orders/:id/counter` | stays `delivered` or `review` | PO who placed it (any PO if removed) | New counter passes `can_be_counter`. | Event `note`. Notify old and new counter. Needed when the chosen counter leaves or moves warehouse, or the order is stuck. |
 
 **Rules for every order action**
@@ -728,7 +727,7 @@ Warehouse Managers can't change stock; they ask, and a Procurement Officer decid
 
 1. A PO who is not a Manager of that warehouse starts `POST /spot-checks` with a counted figure for **every** active product **and every archived product that still has stock**. The server stores `system_packs` per line.
 2. The response shows the differences. Nothing changes yet.
-3. `POST /spot-checks/:id/apply` applies the **difference found at check time**: for each line where `counted ≠ system_packs`, insert a `spot_check` movement of `counted − system_packs` against the current stock. Never set stock to the counted figure: sales made after the count would be erased and the packs would reappear. Refuse a check older than 24 hours **(default)**, and guard with `WHERE applied_at IS NULL` so it applies once.
+3. `POST /spot-checks/:id/apply` applies the **difference found at check time**: for each line where `counted ≠ system_packs`, insert a `spot_check` movement of `counted − system_packs` against the current stock. Never set stock to the counted figure: sales made after the count would be erased and the packs would reappear. Refuse a check older than 24 hours **(confirmed)**, and guard with `WHERE applied_at IS NULL` so it applies once.
 4. Notify the warehouse's Managers that stock was corrected, with the differences.
 
 ### Owner's stock differences view
@@ -787,7 +786,7 @@ The response includes the receipt data (see below).
 
 ### Voiding a sale (new, not in the prototype)
 
-Mistakes happen at the till, and the money rules say voiding is the only fix, so build this **before go-live** **(default)**. Rule: the POS Manager asks to void with a reason (`POST /sales/:id/void-request`), a PO approves, and approval adds `sale_void` movements to put the stock back and marks the sale voided. Money already taken must be refunded in person and is recorded as a note. Build it in phase 6 with the rest of the point of sale.
+Mistakes happen at the till, and the money rules say voiding is the only fix, so build this **before go-live** **(confirmed)**. Rule: the POS Manager asks to void with a reason (`POST /sales/:id/void-request`), a PO approves, and approval adds `sale_void` movements to put the stock back and marks the sale voided. Money already taken must be refunded in person and is recorded as a note. Build it in phase 6 with the rest of the point of sale.
 
 ## Expense claims
 
@@ -1252,14 +1251,14 @@ These are not settled in the prototype. Phases 1–5 can start without them; set
 | Question | Needed by | Suggested default |
 | --- | --- | --- |
 | Which SMS provider, and who pays for the sender ID registration? | Phase 2 (staging) | Compare Termii and Africa's Talking on price and delivery to MTN, Airtel, Glo, 9mobile. |
-| A PO decides mismatches on their own orders, and also records how many packs the driver handed over. Is the Owner's information-only notification enough of a check? | Phase 4 | **Changed in v2 (default):** no. Handover shortages go to the Owner; review mismatch totals per PO monthly too. |
-| Can a PO cancel an order before the truck leaves? | Phase 4 | Yes, with a reason, while `assigned` or `invoiced`. **(default, adopted)** |
-| How should a wrong sale be fixed? | Phase 6 | POS asks to void with a reason, a PO approves, stock goes back. **(default; needed before go-live)** |
+| A PO decides mismatches on their own orders, and also records how many packs the driver handed over. Is the Owner's information-only notification enough of a check? | Phase 4 | **Changed in v2 (confirmed):** no. Handover shortages go to the Owner; review mismatch totals per PO monthly too. |
+| Can a PO cancel an order before the truck leaves? | Phase 4 | Yes, with a reason, while `assigned` or `invoiced`. **(confirmed)** |
+| How should a wrong sale be fixed? | Phase 6 | POS asks to void with a reason, a PO approves, stock goes back. **(confirmed; needed before go-live)** |
 | Should goods on a deposit sale stay at the warehouse until fully paid? | Phase 6 | No; stock leaves at once, as today. |
 | Is there a credit limit per wholesaler for Pay later? | Phase 6 | No limit at first; show each customer's total owed at checkout. |
 | Does the warehouse need to work offline and sync later? | Phase 8 | Not at launch. `clientRef` already makes retries safe. |
 | What does Kano need beyond a new warehouse? | Before Kano opens | Nothing; add the warehouse and its staff. |
 | How long are photos and records kept, and who can export reports? | Phase 8 | Keep records for 7 years and photos for 2; Owner can export CSV. |
 | Do drivers get paid through an expense type or a separate record? | Phase 6 | Expense type "Driver pay" linked to the order. |
-| Should Owners also use a PIN? (audit M9) | Phase 6 | Yes, before approving or paying a claim, because SIM swap fraud is common. **(default)** |
+| Should Owners also use a PIN? (audit M9) | Phase 6 | Yes, before approving or paying a claim, because SIM swap fraud is common. **(confirmed)** |
 | What if the only Owner loses their phone? | Before go-live | Recovery is a database-level step by the developer with a written record; consider a second Owner. |
