@@ -20,10 +20,7 @@ API = "/api/v1"
 OWNER, MUSA, ABDULLAHI = "+2348030001002", "+2348030001003", "+2348030001012"
 SANI, GRACE = "+2348030001007", "+2348030001011"
 FCM = "https://fcm.googleapis.com/fcm/send/abc123"
-KEYS = {
-    "p256dh": "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
-    "auth": "tBHItJI5svbpez7KI4CCXg",
-}
+KEYS = {"p256dh": "fake-browser-public-key", "auth": "fake-auth-value"}  # placeholders; sending is stubbed
 
 
 def uid(phone):
