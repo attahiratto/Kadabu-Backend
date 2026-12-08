@@ -5,13 +5,14 @@ nothing pushed for work that rolled back, dead subscriptions removed).
 """
 
 import json
+import uuid
 
 import pytest
 from sqlalchemy import select
 
 from app import push
 from app.extensions import db
-from app.models import Notification, PushSubscription, User
+from app.models import Notification, Product, PushSubscription, User
 from tests.conftest import ORIGIN, sign_in
 from tests.test_phase4_orders import place, to_review
 from tests.test_phase5_stock_requests import loss, opening, products
@@ -226,7 +227,7 @@ def test_owner_overview_and_sales_report(app, po, sani, seeded):
     assert post(sani, f"/orders/{o['number']}/count", {"items": counted_body(o, {})}).json["status"] == "received"
     place(po, seeded)
     grace = sign_in(app, GRACE)
-    p = products()[0]
+    p = db.session.get(Product, uuid.UUID(o["items"][0]["productId"]))  # a product this order brought in
     sale = {
         "clientRef": "pos-report-0001",
         "items": [{"productId": str(p.id), "qty": 10}],
@@ -239,7 +240,7 @@ def test_owner_overview_and_sales_report(app, po, sani, seeded):
     assert ov["packsReceivedThisWeek"] == 700
     assert ov["ordersMoving"]["assigned"] == 1 and ov["salesToday"]["sold"] == p.price_naira * 10
     kad = next(w for w in ov["stock"] if w["name"] == "Kaduna Warehouse")
-    assert kad["packs"] == 690
+    assert kad["packs"] == 690  # 700 received, 10 sold
     rep = owner.get(f"{API}/reports/sales").json
     assert rep["totals"]["sales"] == 1 and rep["products"] == [
         {"product": p.name, "packs": 10, "sold": p.price_naira * 10}
