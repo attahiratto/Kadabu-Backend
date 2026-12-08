@@ -52,6 +52,7 @@ def ctx(app):
     with app.app_context():
         _empty_all_tables()
         limiter.reset()
+        app.extensions["sms_outbox"] = []
         yield
         db.session.remove()
 
@@ -66,3 +67,41 @@ def seeded(app):
     from app.cli import load_seed
 
     return load_seed()
+
+
+# ---- Sign-in helpers ----
+import re  # noqa: E402
+
+ORIGIN = {"Origin": "https://app.test"}
+
+
+def last_code(app, phone):
+    for to, text_ in reversed(app.extensions["sms_outbox"]):
+        if to == phone:
+            m = re.search(r"code is (\d{6})", text_)
+            if m:
+                return m.group(1)
+    return None
+
+
+def sign_in(app, phone, role=None):
+    """A fresh client signed in by SMS code; optionally switch to a role."""
+    c = app.test_client()
+    r = c.post("/api/v1/auth/otp/send", json={"phone": phone}, headers=ORIGIN)
+    assert r.status_code == 200, r.json
+    r = c.post("/api/v1/auth/otp/verify", json={"phone": phone, "code": last_code(app, phone)}, headers=ORIGIN)
+    assert r.status_code == 200, r.json
+    if role and r.json["activeRole"] != role:
+        r = c.post("/api/v1/auth/role", json={"role": role}, headers=ORIGIN)
+        assert r.status_code == 200, r.json
+    return c
+
+
+def admin_sign_in(app, phone, pin="1234"):
+    c = app.test_client()
+    r = c.post("/api/v1/auth/admin/pin", json={"phone": phone, "pin": pin}, headers=ORIGIN)
+    assert r.status_code == 200, r.json
+    r = c.post("/api/v1/auth/otp/verify", json={"phone": phone, "code": last_code(app, phone)}, headers=ORIGIN)
+    assert r.status_code == 200, r.json
+    assert r.json["activeRole"] == "admin"
+    return c
