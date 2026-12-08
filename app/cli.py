@@ -21,6 +21,25 @@ def register_cli(app) -> None:
         load_seed()
         click.echo("Seed data loaded.")
 
+    @app.cli.command("create-admin")
+    @click.argument("name")
+    @click.argument("phone")
+    def create_admin(name: str, phone: str):
+        """Add the first Admin on a new database. They set their PIN at their first Admin sign-in."""
+        if db.session.query(UserRole.user_id).filter(UserRole.role == "admin").first() is not None:
+            raise click.ClickException("An Admin already exists. Add more people from the app.")
+        try:
+            number = normalise_phone(phone)
+        except Exception as e:  # noqa: BLE001
+            raise click.ClickException(f"Phone number not recognised: {e}") from e
+        if db.session.query(User.id).filter(User.phone == number).first() is not None:
+            raise click.ClickException("Someone already uses this phone number.")
+        u = User(name=name.strip(), phone=number, joined_at=datetime.now(UTC))
+        u.role_rows = [UserRole(role="admin")]
+        db.session.add(u)
+        db.session.commit()
+        click.echo(f"Admin {u.name} added. Sign in with Admin sign-in: leave the PIN empty the first time.")
+
     from .services.stock_cli import register_stock_cli
 
     register_stock_cli(app)

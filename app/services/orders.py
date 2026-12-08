@@ -473,6 +473,22 @@ def change_counter(ref: str, counter_id) -> Order:
     return order
 
 
+def post_message(ref: str, text_: str) -> Order:
+    """A note on the order's thread from anyone who can see the order. Tells the others involved."""
+    order = load_order(ref)
+    event(order, "message", text_)
+    people = [by_id(order.placed_by), by_id(order.counter_id)] + warehouse_managers(order)
+    notify(
+        [u for u in people if u and u.is_active],
+        "info",
+        f"{g.user.name} on {order.number}: {text_[:140]}",
+        order_id=order.id,
+    )
+    audit("order.message", "order", order.id)
+    db.session.commit()
+    return order
+
+
 # ---------- reading ----------
 
 

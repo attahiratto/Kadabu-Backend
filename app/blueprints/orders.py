@@ -4,7 +4,7 @@
 import uuid
 from typing import Annotated, Literal
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, redirect, request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from ..auth.middleware import requires
@@ -220,4 +220,19 @@ def upload():
 @bp.get("/files/<uuid:file_id>")
 @requires("files.read")
 def get_file(file_id):
-    return jsonify({"url": files_svc.download_url(file_id), "expiresInSeconds": 600})
+    url = files_svc.download_url(file_id)
+    if request.args.get("redirect") == "1":  # for <img src>: the session cookie goes along, the link expires
+        resp = redirect(url, code=302)
+        resp.headers["Cache-Control"] = "private, max-age=300"
+        return resp
+    return jsonify({"url": url, "expiresInSeconds": 600})
+
+
+class Message(Strict):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+
+
+@bp.post("/orders/<ref>/messages")
+@requires("orders.read")
+def message(ref):
+    return detail(svc.post_message(ref, parse(Message).text))

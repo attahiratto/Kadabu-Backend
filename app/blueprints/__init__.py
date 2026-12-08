@@ -17,6 +17,22 @@ def register_blueprints(app) -> None:
 
     app.register_blueprint(health_bp)
     api = Blueprint("api", __name__, url_prefix=API_PREFIX)
-    for bp in (auth_bp, users_bp, setup_bp, stock_bp, stock_requests_bp, orders_bp, sales_bp, notifications_bp):
+    from .app_state import bp as app_state_bp
+
+    for bp in (
+        auth_bp,
+        users_bp,
+        setup_bp,
+        stock_bp,
+        stock_requests_bp,
+        orders_bp,
+        sales_bp,
+        notifications_bp,
+        app_state_bp,
+    ):
         api.register_blueprint(bp)
+    if app.config.get("STORAGE_BACKEND") == "memory":  # development and test only (config refuses it elsewhere)
+        from .dev_storage import bp as dev_storage_bp
+
+        api.register_blueprint(dev_storage_bp)
     app.register_blueprint(api)
