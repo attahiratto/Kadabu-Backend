@@ -6,7 +6,7 @@
 | 2 Sign-in, sessions, people, setup | Done | `tests/test_phase2_signin.py` (47) |
 | 3 Stock ledger | Done | `tests/test_phase3_stock.py` (27), `scripts/load_stock.py` |
 | 4 Orders and mismatches | Done | `tests/test_phase4_orders.py` (28), photo uploads in `app/services/files.py` |
-| 5 Stock requests and spot checks | Not started | — |
+| 5 Stock requests and spot checks | Done | `tests/test_phase5_stock_requests.py` (20), report in `app/services/reports.py` |
 | 6 Point of sale and expenses | Not started | — |
 | 7 Notifications, push and reports | Not started | — |
 | 8 Connect the app and go live | Not started | — |
