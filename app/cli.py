@@ -21,6 +21,10 @@ def register_cli(app) -> None:
         load_seed()
         click.echo("Seed data loaded.")
 
+    from .services.stock_cli import register_stock_cli
+
+    register_stock_cli(app)
+
 
 SEED_PEOPLE = [
     ("Alhaji Umar Bello", "0803 000 1002", ["owner"], None),
