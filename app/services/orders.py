@@ -23,7 +23,7 @@ from ..auth.middleware import current_role
 from ..auth.sessions import now
 from ..errors import ApiError
 from ..extensions import db
-from ..models import Driver, File, Order, OrderEvent, OrderItem, Product, User, Warehouse
+from ..models import Driver, ExpenseClaim, File, Order, OrderEvent, OrderItem, Product, User, Warehouse
 from ..rules import deciders
 from ..rules.deciders import SessionLike
 from .audit import audit
@@ -505,7 +505,13 @@ def order_detail(order: Order) -> dict:
     )
     files = (
         db.session.execute(
-            select(File).where(File.entity == "order", File.entity_id == order.id).order_by(File.created_at)
+            select(File)
+            .where(
+                (File.entity == "order") & (File.entity_id == order.id)
+                | (File.entity == "expense_claim")
+                & File.entity_id.in_(select(ExpenseClaim.id).where(ExpenseClaim.order_id == order.id))
+            )
+            .order_by(File.created_at)
         )
         .scalars()
         .all()

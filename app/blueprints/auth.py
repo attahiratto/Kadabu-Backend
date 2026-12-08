@@ -5,7 +5,7 @@ from flask import Blueprint, g, jsonify, request
 from pydantic import StringConstraints, model_validator
 
 from ..auth import service
-from ..auth.middleware import signed_in
+from ..auth.middleware import requires, signed_in
 from ..auth.sessions import clear_cookie, revoke_session, set_cookie
 from ..extensions import client_ip, db, limiter
 from ..phones import PhoneError, normalise_phone
@@ -114,6 +114,15 @@ def admin_pin():
 def admin_pin_set():
     body = parse(SetPin)
     return jsonify(service.set_first_pin(g.user, g.session, body.pin))
+
+
+@bp.post("/auth/owner/pin")
+@requires("auth.owner_pin")
+@limiter.limit("5 per 15 minutes")
+def owner_pin_set():
+    body = parse(SetPin)
+    service.set_owner_pin(g.user, g.session, body.pin)
+    return jsonify({"ok": True})
 
 
 @bp.post("/auth/role")

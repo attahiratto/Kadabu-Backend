@@ -88,7 +88,29 @@ def download_url(file_id: uuid.UUID) -> str:
             allowed = True
         except ApiError:
             allowed = False
-    # expense_claim rules arrive with phase 6; until then, deny.
+    elif f.entity == "expense_claim":
+        allowed = _may_see_claim_receipt(f.entity_id)
     if not allowed:
         raise ApiError(404, "NOT_FOUND", "Photo not found.")
     return get_storage().presign_download(f.storage_key)
+
+
+def _may_see_claim_receipt(claim_id) -> bool:
+    """The claimant, an Owner, or (for a claim on an order) anyone who can see that order."""
+    from ..models import ExpenseClaim
+
+    claim = db.session.get(ExpenseClaim, claim_id)
+    if claim is None or claim.organisation_id != g.user.organisation_id:
+        return False
+    role = current_role()
+    if (role == "po" and claim.claimed_by == g.user.id) or role == "owner":
+        return True
+    if claim.order_id is not None and role_allows("orders.read", role):
+        from .orders import load_order
+
+        try:
+            load_order(str(claim.order_id))
+            return True
+        except ApiError:
+            return False
+    return False

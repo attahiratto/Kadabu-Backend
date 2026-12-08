@@ -30,6 +30,7 @@ def register_error_handlers(app):
 
     @app.errorhandler(ApiError)
     def _api_error(e: ApiError):
+        db.session.rollback()  # a refused action leaves nothing half-done (anything meant to stay is committed first)
         return error_response(e.status, e.code, e.message, e.details)
 
     @app.errorhandler(ValidationError)

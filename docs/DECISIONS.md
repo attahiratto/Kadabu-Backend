@@ -13,8 +13,8 @@ Faiz confirmed all suggested defaults on 8 Dec 2026; they are now the rules.
 | Shortages at handover are decided by an Owner; after handover by the placing PO. | Rule built (confirmed) | `app/rules/deciders.py` |
 | Spot checks apply `counted − system at check time`; expire after 24 hours; checker can't manage that warehouse. | Rule built; endpoints in phase 5 (24 h confirmed) | `app/rules/deciders.py`, guide |
 | Orders can be cancelled before departure. | Confirmed, phase 4 | guide |
-| Sale voiding is built before go-live. | Confirmed, phase 6 | guide |
-| Owners use a PIN before approving or paying claims. | Confirmed, phase 6 | guide |
+| Sale voiding is built before go-live: POS asks with a reason, another PO approves, stock goes back, refund noted. | Built (confirmed) | `app/services/sales.py`, migration 0003 |
+| Owners use a PIN before approving or paying claims. The first PIN is set from a sign-in less than 15 minutes old (`POST /auth/owner/pin`); wrong PINs count toward the same lock as Admin PINs. | Built (confirmed) | `app/auth/service.py`, `app/services/expenses.py` |
 | Rate limiter lets requests through if Redis is briefly down; database code limits still apply. | Built | `app/config.py` |
 | Phone numbers are normalised with a small built-in function, not the `phonenumbers` library. | Built | `app/phones.py` |
 | SMS provider not chosen; `app/sms.py` has a console sender for development only. | Open | `app/sms.py` |

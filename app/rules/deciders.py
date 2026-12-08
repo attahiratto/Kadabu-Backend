@@ -103,5 +103,15 @@ def can_spot_check(actor: UserLike, session: SessionLike, warehouse_id) -> bool:
 # ---- Money ----
 
 
+def can_decide_void(actor: UserLike, session: SessionLike, sale) -> bool:
+    """A void asked for by a POS Manager is approved by any PO other than the person who asked."""
+    return (
+        sale.voided_at is None
+        and sale.void_requested_at is not None
+        and session.active_role == "po"
+        and sale.void_requested_by != actor.id
+    )
+
+
 def can_decide_expense(actor: UserLike, session: SessionLike, claim) -> bool:
     return session.active_role == "owner" and claim.claimed_by != actor.id

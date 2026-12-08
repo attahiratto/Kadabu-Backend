@@ -43,6 +43,11 @@ class Sale(db.Model):
     voided_at: Mapped[datetime | None] = ts()
     voided_by: Mapped[uuid.UUID | None] = fk("users.id")
     void_reason: Mapped[str | None] = mapped_column(Text)
+    # A POS Manager asks to void; a PO approves (migration 0003).
+    void_requested_by: Mapped[uuid.UUID | None] = fk("users.id")
+    void_requested_at: Mapped[datetime | None] = ts()
+    void_request_reason: Mapped[str | None] = mapped_column(Text)
+    void_note: Mapped[str | None] = mapped_column(Text)  # refund given in person, recorded by the PO
     # Idempotency key, unique per user, plus a hash of the request so a reused key
     # with a different body is refused instead of returning someone's sale (audit H8).
     client_ref: Mapped[str | None] = mapped_column(Text)
@@ -54,6 +59,10 @@ class Sale(db.Model):
         CheckConstraint("paid_naira >= 0 AND paid_naira <= total_naira", name="sales_paid_range"),
         CheckConstraint("pay_mode IN ('full','deposit','later')", name="sales_pay_mode"),
         CheckConstraint("customer_id IS NOT NULL OR pay_mode = 'full'", name="sales_walkin_full_only"),
+        CheckConstraint(
+            "voided_by IS NULL OR void_requested_by IS NULL OR voided_by <> void_requested_by",
+            name="sales_void_not_own",
+        ),
         Index(
             "sales_client_ref", "sold_by", "client_ref", unique=True, postgresql_where=text("client_ref IS NOT NULL")
         ),
