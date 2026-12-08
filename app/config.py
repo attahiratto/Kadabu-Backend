@@ -27,6 +27,10 @@ class Config:
         self.APP_ORIGIN = env.get("APP_ORIGIN", "http://localhost:5173")
         self.OTP_DEV_CODE = env.get("OTP_DEV_CODE") or None
         self.SMS_PROVIDER = env.get("SMS_PROVIDER", "console")
+        # Web Push (VAPID). Leave empty to switch push off; the bell still works.
+        self.VAPID_PUBLIC_KEY = env.get("VAPID_PUBLIC_KEY", "")
+        self.VAPID_PRIVATE_KEY = env.get("VAPID_PRIVATE_KEY", "")
+        self.VAPID_SUBJECT = env.get("VAPID_SUBJECT", "")
         self.DISPLAY_TZ = env.get("DISPLAY_TZ", "Africa/Lagos")
         self.INVITE_DAYS = int(env.get("INVITE_DAYS", "7"))
         self.TRUSTED_PROXIES = int(env.get("TRUSTED_PROXIES", "0"))  # exact number of proxies in front (H7)
@@ -87,6 +91,11 @@ class Config:
                 problems.append("STORAGE_BUCKET, STORAGE_KEY and STORAGE_SECRET are required")
             if not self.RATELIMIT_ENABLED:
                 problems.append("rate limits cannot be disabled outside development and test")
+        vapid = [self.VAPID_PUBLIC_KEY, self.VAPID_PRIVATE_KEY, self.VAPID_SUBJECT]
+        if any(vapid) and not all(vapid):
+            problems.append("set all of VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT, or none")
+        if self.VAPID_SUBJECT and not self.VAPID_SUBJECT.startswith(("mailto:", "https://")):
+            problems.append("VAPID_SUBJECT must start with mailto: or https://")
         if self.OTP_DEV_CODE and not self.dev_shortcuts_allowed:
             problems.append("OTP_DEV_CODE must be unset outside development and test")
         if problems:

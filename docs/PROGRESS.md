@@ -8,7 +8,7 @@
 | 4 Orders and mismatches | Done | `tests/test_phase4_orders.py` (28), photo uploads in `app/services/files.py` |
 | 5 Stock requests and spot checks | Done | `tests/test_phase5_stock_requests.py` (20), report in `app/services/reports.py` |
 | 6 Point of sale and expenses | Done | `tests/test_phase6_sales_expenses.py` (28), `scripts/load_sales.py`, migration 0003 |
-| 7 Notifications, push and reports | Not started | — |
+| 7 Notifications, push and reports | Done | `tests/test_phase7_notifications.py` (13), `app/push.py`, `app/jobs/push.py` |
 | 8 Connect the app and go live | Not started | — |
 
 Organisation level added after phase 3 (`tests/test_organisations.py`, 6 tests). New top-level tables in later phases need `organisation_id = org_fk()`.

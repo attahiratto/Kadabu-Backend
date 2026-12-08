@@ -110,10 +110,7 @@ def test_loss_needs_a_photo_and_changes_nothing_until_decided(app, sani, kad):
     assert r.json["number"] == "SR-0001" and r.json["status"] == "pending" and r.json["lines"][0]["delta"] == -5
     assert r.json["lines"][0]["systemPacks"] == 50
     assert level(kad, p) == 50
-    told = {
-        n.user_id
-        for n in db.session.execute(select(Notification).where(Notification.kind == "stock_request")).scalars()
-    }
+    told = {n.user_id for n in db.session.execute(select(Notification).where(Notification.kind == "stock")).scalars()}
     assert told == {uid(ABDULLAHI), uid(MUSA)}  # every active PO, not the requester
 
 
@@ -143,11 +140,13 @@ def test_another_po_approves_stock_goes_down_with_ledger_row(app, sani, po, kad)
     m = db.session.execute(select(StockMovement).where(StockMovement.kind == "loss")).scalar_one()
     assert (m.delta, m.requested_by, m.approved_by) == (-5, uid(SANI), uid(ABDULLAHI))
     musa_task = db.session.execute(
-        select(Notification).where(Notification.user_id == uid(MUSA), Notification.kind == "stock_request")
+        select(Notification).where(Notification.user_id == uid(MUSA), Notification.kind == "stock")
     ).scalar_one()
     assert musa_task.done_label == "Approved"
     told = db.session.execute(
-        select(Notification).where(Notification.user_id == uid(SANI), Notification.kind == "stock_request_decided")
+        select(Notification).where(
+            Notification.user_id == uid(SANI), Notification.kind == "stock", Notification.user_id == uid(SANI)
+        )
     ).scalar_one()
     assert "approved" in told.text
     assert post(po, f"/stock-requests/{sr['number']}/decide", {"approve": False}).json["error"]["code"] == "STALE_STATE"
@@ -269,7 +268,13 @@ def test_spot_check_applies_difference_found_at_check_time(app, sani, po, kad):
     assert sorted(rows) == [-4, 2]
     assert post(po, f"/spot-checks/{chk.json['id']}/apply").json["error"]["code"] == "STALE_STATE"
     assert level(kad, ps[0].id) == 36
-    told = db.session.execute(select(Notification).where(Notification.kind == "stock")).scalars().all()
+    told = (
+        db.session.execute(
+            select(Notification).where(Notification.kind == "stock", Notification.text.contains("spot check"))
+        )
+        .scalars()
+        .all()
+    )
     assert {n.user_id for n in told} == {uid(SANI), uid(FATIMA)}  # Kaduna's Managers, not the PO
     assert "-4" in told[0].text
 

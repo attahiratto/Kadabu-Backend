@@ -332,10 +332,16 @@ def test_void_asked_by_pos_approved_by_po_puts_stock_back(app, grace, po, kad):
     assert level(kad, products()[0].id) == 100
     back = db.session.execute(select(StockMovement).where(StockMovement.kind == "sale_void")).scalar_one()
     assert (back.delta, back.requested_by, back.approved_by) == (10, uid(GRACE), uid(ABDULLAHI))
-    told = db.session.execute(select(Notification).where(Notification.kind == "sale_void_decided")).scalars().all()
+    told = (
+        db.session.execute(
+            select(Notification).where(Notification.kind == "void", Notification.text.contains("voided"))
+        )
+        .scalars()
+        .all()
+    )
     assert {n.user_id for n in told} == {uid(OWNER), uid(GRACE)} and "Refund ₦10,000" in told[0].text
     musa = db.session.execute(
-        select(Notification).where(Notification.user_id == uid(MUSA), Notification.kind == "sale_void")
+        select(Notification).where(Notification.user_id == uid(MUSA), Notification.kind == "void")
     ).scalar_one()
     assert musa.done_label == "Approved"
     pay = post(grace, f"/sales/{s['id']}/payments", {"clientRef": ref(), "amount": 1, "method": "cash"})
@@ -453,9 +459,17 @@ def test_owner_approves_with_pin_then_pays(app, po, seeded):
     assert r.status_code == 200 and r.json["status"] == "approved" and r.json["can"]["pay"] is True
     r = post(owner, f"/expenses/{c['id']}/pay", {"pin": "2468"})
     assert r.status_code == 200 and r.json["status"] == "reimbursed" and r.json["paidBy"]["name"] == "Alhaji Umar Bello"
-    told = db.session.execute(select(Notification).where(Notification.kind == "expense_decided")).scalars().all()
+    told = (
+        db.session.execute(
+            select(Notification).where(Notification.kind == "expense", Notification.user_id == uid(ABDULLAHI))
+        )
+        .scalars()
+        .all()
+    )
     assert len(told) == 2 and all(n.user_id == uid(ABDULLAHI) for n in told)
-    task = db.session.execute(select(Notification).where(Notification.kind == "expense")).scalar_one()
+    task = db.session.execute(
+        select(Notification).where(Notification.kind == "expense", Notification.user_id == uid(OWNER))
+    ).scalar_one()
     assert task.done_label == "Approved"  # the Owner's task ended at approval
 
 

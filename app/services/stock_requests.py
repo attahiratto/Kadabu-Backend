@@ -169,11 +169,11 @@ def create_loss(product_id, packs: int, reason: str, note, file_id) -> StockRequ
     name = db.session.get(Product, product_id).name
     notify(
         deciding_pos(req),
-        "stock_request",
+        "stock",
         f"{g.user.name} reported {packs} packs of {name} lost at {wh.name} ({reason}). Approve or reject.",
         stock_request_id=req.id,
     )
-    audit("stock_request.create", "stock_request", req.id, {"number": req.number, "kind": "loss", "packs": packs})
+    audit("stock_request.create", "stock", req.id, {"number": req.number, "kind": "loss", "packs": packs})
     db.session.commit()
     return req
 
@@ -201,12 +201,12 @@ def create_count(lines, reason: str, note: str, file_id) -> StockRequest:
         req.file_id = attach(file_id, "stock", "stock_request", req.id).id
     notify(
         deciding_pos(req),
-        "stock_request",
+        "stock",
         f"{g.user.name} reported a count difference on {len(diffs)} product(s) at {wh.name} ({reason}). "
         "Approve or reject.",
         stock_request_id=req.id,
     )
-    audit("stock_request.create", "stock_request", req.id, {"number": req.number, "kind": "count", "lines": len(diffs)})
+    audit("stock_request.create", "stock", req.id, {"number": req.number, "kind": "count", "lines": len(diffs)})
     db.session.commit()
     return req
 
@@ -250,11 +250,11 @@ def decide(ref: str, approve: bool, note) -> StockRequest:
     requester = db.session.get(User, req.requested_by)
     notify(
         [requester] if requester and requester.removed_at is None else [],
-        "stock_request_decided",
+        "stock",
         f"{g.user.name} {outcome.lower()} your stock request {req.number}." + (f" Note: {note}" if note else ""),
         stock_request_id=req.id,
     )
-    audit(f"stock_request.{outcome.lower()}", "stock_request", req.id, {"number": req.number})
+    audit(f"stock_request.{outcome.lower()}", "stock", req.id, {"number": req.number})
     db.session.commit()
     return req
 

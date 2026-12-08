@@ -40,6 +40,8 @@ def test_production_config_passes_when_complete():
         ({"APP_ORIGIN": "http://app.kadabu.ng"}, "https"),
         ({"RATELIMIT_DISABLED": "1"}, "rate limits"),
         ({"STORAGE_BACKEND": "memory"}, "STORAGE_BACKEND"),
+        ({"VAPID_PRIVATE_KEY": "abc"}, "VAPID"),
+        ({"VAPID_PUBLIC_KEY": "a", "VAPID_PRIVATE_KEY": "b", "VAPID_SUBJECT": "ops@x"}, "VAPID_SUBJECT"),
     ],
 )
 def test_production_refuses_unsafe_config(change, problem):
