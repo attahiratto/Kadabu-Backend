@@ -321,7 +321,7 @@ def request_void(ref: str, reason: str) -> Sale:
     wh = db.session.get(Warehouse, sale.warehouse_id)
     notify(
         deciding_pos(sale),
-        "sale_void",
+        "void",
         f"{g.user.name} asked to void {sale.number} at {wh.name} ({naira(sale.total_naira)}): {reason}. "
         "Approve or reject.",
         sale_id=sale.id,
@@ -363,7 +363,7 @@ def decide_void(ref: str, approve: bool, note: str | None) -> Sale:
             text_ += f" Refund {naira(sale.paid_naira)} in person."
         notify(
             active_users_with_role("owner") + ([requester] if requester else []),
-            "sale_void_decided",
+            "void",
             text_,
             sale_id=sale.id,
         )
@@ -372,11 +372,11 @@ def decide_void(ref: str, approve: bool, note: str | None) -> Sale:
         sale.void_requested_by = sale.void_requested_at = sale.void_request_reason = None
         notify(
             [requester] if requester else [],
-            "sale_void_decided",
+            "void",
             f"{g.user.name} rejected voiding {sale.number}." + (f" Note: {note}" if note else ""),
             sale_id=sale.id,
         )
-    mark_done(outcome, kinds=["sale_void"], sale_id=sale.id)
+    mark_done(outcome, kinds=["void"], sale_id=sale.id)
     audit(f"sale.void_{outcome.lower()}", "sale", sale.id, {"note": note})
     db.session.commit()
     return sale

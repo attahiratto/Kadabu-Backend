@@ -828,6 +828,8 @@ Notifications are built so someone who reads little can finish the task from the
 | Sale made | `sold` | Owner | Open sale |
 | Balance paid | `sold` | Owner | Open sale |
 | Someone joined with an invite code | `joined` | Admins | Open person |
+| Void asked for | `void` | Active POs except the requester | Approve / Reject |
+| Void approved or rejected | `void` | Owner and requester (approved), requester (rejected) | Open sale |
 
 Never notify the person who caused the event.
 
@@ -937,7 +939,7 @@ Errors return `{ "error": { "code": "INSUFFICIENT_STOCK", "message": "Only 12 pa
 | Reports | `GET /reports/stock-differences` | owner, po | Losses and count fixes. |
 | Reports | `GET /reports/expenses`, `GET /reports/sales-today`, `GET /reports/sales` | owner | Totals. |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all` | signed in | Bell. |
-| Push | `POST /push/subscribe`, `DELETE /push/subscribe` | signed in | Web Push. |
+| Push | `GET /push/key`, `POST /push/subscribe`, `DELETE /push/subscribe` | signed in | Web Push (public VAPID key, subscribe, unsubscribe). |
 | Files | `POST /uploads` | signed in (by role per kind) | Get a pre-signed upload URL; returns `fileId`. |
 | Files | `GET /files/:id` | anyone allowed to see the linked record | Short-lived signed download URL. |
 

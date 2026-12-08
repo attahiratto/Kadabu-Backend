@@ -30,6 +30,10 @@ def create_app(overrides: dict | None = None) -> Flask:
     limiter.init_app(app)
     register_error_handlers(app)
 
+    from .push import register_push_hooks
+
+    register_push_hooks(app, db)
+
     from .blueprints import register_blueprints
 
     register_blueprints(app)

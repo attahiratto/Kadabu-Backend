@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated, Literal
 
 from flask import Blueprint, jsonify, request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from ..auth.middleware import requires
 from ..schemas.base import Packs, ShortText, Strict, parse
@@ -145,3 +145,22 @@ def get_check(check_id):
 def stock_differences():
     q = DiffQuery.model_validate(request.args.to_dict())
     return jsonify(reports.stock_differences(q.days))
+
+
+class RangeQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: AwareDatetime | None = Field(default=None, alias="from")
+    to: AwareDatetime | None = None
+
+
+@bp.get("/reports/overview")
+@requires("reports.owner")
+def overview():
+    return jsonify(reports.overview())
+
+
+@bp.get("/reports/sales")
+@requires("reports.owner")
+def sales_report():
+    q = RangeQuery.model_validate(request.args.to_dict())
+    return jsonify(reports.sales_report(q.from_, q.to))

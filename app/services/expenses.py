@@ -99,11 +99,11 @@ def _decide(claim_id, expected: str, action: str, note, pin) -> ExpenseClaim:
         claim.status = "approved" if action == "approve" else "rejected"
         claim.decided_by, claim.decided_at, claim.decision_note = g.user.id, t, note
         label, verb = ("Approved", "approved") if action == "approve" else ("Rejected", "rejected")
-    mark_done(label, kinds=["expense"], expense_id=claim.id)
+    mark_done(label, user_ids=[u.id for u in active_users_with_role("owner")], expense_id=claim.id)
     claimant = db.session.get(User, claim.claimed_by)
     notify(
         [claimant] if claimant and claimant.removed_at is None else [],
-        "expense_decided",
+        "expense",
         f"{g.user.name} {verb} your claim of {naira(claim.amount_naira)}." + (f" Note: {note}" if note else ""),
         expense_id=claim.id,
     )
