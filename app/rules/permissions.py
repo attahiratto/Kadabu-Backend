@@ -18,7 +18,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "orders.place": frozenset({"po"}),
     "orders.trip": frozenset({"po"}),
     "orders.count": frozenset({"manager"}),
-    "orders.decide_mismatch": frozenset({"po"}),
+    "orders.decide_mismatch": frozenset({"po", "owner"}),  # owner: shortages at handover
     "drivers.manage": frozenset({"po"}),
     # Stock
     "stock.read": frozenset({"owner", "po", "manager", "pos"}),
@@ -35,6 +35,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "expenses.claim": frozenset({"po"}),
     "expenses.read": frozenset({"po", "owner"}),
     "expenses.decide": frozenset({"owner"}),
+    # Files
+    "files.upload": frozenset({"po", "manager"}),
+    "files.read": ALL - {"admin"},
     # Reports
     "reports.owner": frozenset({"owner"}),
     "reports.stock_differences": frozenset({"owner", "po"}),

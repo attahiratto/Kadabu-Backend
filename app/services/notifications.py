@@ -7,7 +7,7 @@ Push delivery is phase 7; the notification list is the source of truth.
 from collections.abc import Iterable
 
 from flask import g
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..extensions import db
 from ..models import Notification, User, UserRole
@@ -60,3 +60,17 @@ def notify_admins_security(text: str, phone: str | None = None, organisation_id=
         subject_user_id=subject.id if subject is not None else None,
     )
     db.session.commit()
+
+
+def mark_done(label: str, user_ids=None, kinds=None, **links) -> None:
+    """A task finished anywhere: its notifications show the outcome instead of buttons."""
+    from sqlalchemy import update
+
+    q = update(Notification).where(Notification.done_label.is_(None))
+    for k, v in links.items():
+        q = q.where(getattr(Notification, k) == v)
+    if user_ids is not None:
+        q = q.where(Notification.user_id.in_(list(user_ids)))
+    if kinds is not None:
+        q = q.where(Notification.kind.in_(list(kinds)))
+    db.session.execute(q.values(done_label=label, read_at=func.coalesce(Notification.read_at, func.now())))

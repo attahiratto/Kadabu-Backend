@@ -15,6 +15,10 @@ PROD_OK = {
     "REDIS_URL": "redis://r:6379/0",
     "APP_ORIGIN": "https://app.kadabu.ng",
     "SMS_PROVIDER": "termii",
+    "STORAGE_BACKEND": "s3",
+    "STORAGE_BUCKET": "kadabu-photos",
+    "STORAGE_KEY": "key",
+    "STORAGE_SECRET": "secret",
     "OTP_DEV_CODE": "",
 }
 
@@ -35,6 +39,7 @@ def test_production_config_passes_when_complete():
         ({"REDIS_URL": ""}, "REDIS_URL"),
         ({"APP_ORIGIN": "http://app.kadabu.ng"}, "https"),
         ({"RATELIMIT_DISABLED": "1"}, "rate limits"),
+        ({"STORAGE_BACKEND": "memory"}, "STORAGE_BACKEND"),
     ],
 )
 def test_production_refuses_unsafe_config(change, problem):
