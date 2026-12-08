@@ -1,7 +1,7 @@
 # app/blueprints/setup.py
 """Warehouses, products and expense types. Admin manages; delete means archive."""
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, g, jsonify
 from sqlalchemy import func, select
 
 from ..auth.middleware import requires
@@ -17,7 +17,9 @@ OPEN_ORDER_STATUSES = ("assigned", "invoiced", "in_transit", "delivered", "revie
 
 
 def _get(model, obj_id, lock=False):
-    q = select(model).where(model.id == obj_id, model.archived_at.is_(None))
+    q = select(model).where(
+        model.id == obj_id, model.organisation_id == g.user.organisation_id, model.archived_at.is_(None)
+    )
     if lock:
         q = q.with_for_update()
     obj = db.session.execute(q).scalar_one_or_none()
@@ -48,7 +50,11 @@ def wh_out(w):
 @bp.get("/warehouses")
 @requires("setup.read")
 def list_warehouses():
-    rows = db.session.execute(select(Warehouse).where(Warehouse.archived_at.is_(None)).order_by(Warehouse.name))
+    rows = db.session.execute(
+        select(Warehouse)
+        .where(Warehouse.organisation_id == g.user.organisation_id, Warehouse.archived_at.is_(None))
+        .order_by(Warehouse.name)
+    )
     return jsonify({"items": [wh_out(w) for w in rows.scalars()]})
 
 
@@ -126,7 +132,11 @@ def product_out(p):
 @bp.get("/products")
 @requires("setup.read")
 def list_products():
-    rows = db.session.execute(select(Product).where(Product.archived_at.is_(None)).order_by(Product.name))
+    rows = db.session.execute(
+        select(Product)
+        .where(Product.organisation_id == g.user.organisation_id, Product.archived_at.is_(None))
+        .order_by(Product.name)
+    )
     return jsonify({"items": [product_out(p) for p in rows.scalars()]})
 
 
@@ -187,12 +197,18 @@ def et_out(t):
 @bp.get("/expense-types")
 @requires("expense_types.read")
 def list_expense_types():
-    rows = db.session.execute(select(ExpenseType).where(ExpenseType.archived_at.is_(None)).order_by(ExpenseType.name))
+    rows = db.session.execute(
+        select(ExpenseType)
+        .where(ExpenseType.organisation_id == g.user.organisation_id, ExpenseType.archived_at.is_(None))
+        .order_by(ExpenseType.name)
+    )
     return jsonify({"items": [et_out(t) for t in rows.scalars()]})
 
 
 def _name_free(name, except_id=None):
-    q = select(ExpenseType.id).where(func.lower(ExpenseType.name) == name.lower())
+    q = select(ExpenseType.id).where(
+        ExpenseType.organisation_id == g.user.organisation_id, func.lower(ExpenseType.name) == name.lower()
+    )
     if except_id:
         q = q.where(ExpenseType.id != except_id)
     if db.session.execute(q).first():

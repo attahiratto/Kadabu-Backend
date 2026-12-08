@@ -1,6 +1,7 @@
 # app/models/__init__.py
 from .messages import ExpenseClaim, Notification, PushSubscription
 from .orders import Order, OrderEvent, OrderItem, order_number_seq
+from .organisations import DEFAULT_ORGANISATION_SLUG, Organisation
 from .people import AuditLog, OtpCode, Session, User, UserChangeRequest, UserRole
 from .sales import Customer, Sale, SaleItem, SalePayment, sale_number_seq
 from .setup import Driver, ExpenseType, File, Product, Warehouse
@@ -19,6 +20,8 @@ APPEND_ONLY_TABLES = ("audit_log", "order_events", "stock_movements", "sale_paym
 
 __all__ = [
     "APPEND_ONLY_TABLES",
+    "DEFAULT_ORGANISATION_SLUG",
+    "Organisation",
     "AuditLog",
     "Customer",
     "Driver",

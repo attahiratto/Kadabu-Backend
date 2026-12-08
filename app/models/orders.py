@@ -2,12 +2,12 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, Sequence, Text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, Sequence, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import db
-from ._types import fk, now_col, order_status_enum, ts, uuid_pk
+from ._types import fk, now_col, order_status_enum, org_fk, ts, uuid_pk
 
 order_number_seq = Sequence("order_number_seq", metadata=db.metadata)
 
@@ -15,7 +15,8 @@ order_number_seq = Sequence("order_number_seq", metadata=db.metadata)
 class Order(db.Model):
     __tablename__ = "orders"
     id: Mapped[uuid.UUID] = uuid_pk()
-    number: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    organisation_id: Mapped[uuid.UUID] = org_fk()
+    number: Mapped[str] = mapped_column(Text, nullable=False)
     warehouse_id: Mapped[uuid.UUID] = fk("warehouses.id", nullable=False)
     driver_id: Mapped[uuid.UUID] = fk("drivers.id", nullable=False)
     placed_by: Mapped[uuid.UUID] = fk("users.id", nullable=False)
@@ -42,6 +43,7 @@ class Order(db.Model):
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     created_at: Mapped[datetime] = now_col()
     __table_args__ = (
+        UniqueConstraint("organisation_id", "number", name="orders_org_number"),
         CheckConstraint("decision IN ('accepted','recount')", name="orders_decision"),
         # The counter can never be the person who placed the order (audit C2).
         CheckConstraint("counter_id IS NULL OR counter_id <> placed_by", name="orders_counter_not_placer"),

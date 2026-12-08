@@ -23,7 +23,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     init_security(app)
     db.init_app(app)
     migrate.init_app(app, db)
-    from . import models  # noqa: F401  (register tables with SQLAlchemy)
+    from . import models, tenancy  # noqa: F401  (register tables and the organisation hook)
     from .auth.middleware import init_auth
 
     init_auth(app)  # before the limiter, so per-user limits know who is calling

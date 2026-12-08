@@ -37,12 +37,14 @@ def app():
 
 
 def _empty_all_tables():
-    tables = [t.name for t in reversed(db.metadata.sorted_tables)]
+    # Keep `organisations`: the migration created Kadabu, the one organisation.
+    tables = [t.name for t in reversed(db.metadata.sorted_tables) if t.name != "organisations"]
     # Test-only: replica mode skips the append-only triggers so tables can be emptied.
     with db.engine.begin() as conn:
         conn.execute(text("SET session_replication_role = replica"))
         conn.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
         conn.execute(text("SET session_replication_role = origin"))
+        conn.execute(text("DELETE FROM organisations WHERE slug <> 'kadabu'"))
         for seq, start in [("order_number_seq", 1), ("stock_request_number_seq", 1), ("sale_number_seq", 1001)]:
             conn.execute(text(f"ALTER SEQUENCE {seq} RESTART WITH {start}"))
 

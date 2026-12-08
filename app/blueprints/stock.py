@@ -46,7 +46,7 @@ def scoped_warehouse(requested: uuid.UUID | None) -> uuid.UUID | None:
 def stock_levels():
     q = StockQuery.model_validate(request.args.to_dict())
     wh_id = scoped_warehouse(q.warehouse_id)
-    whs = select(Warehouse).where(Warehouse.archived_at.is_(None))
+    whs = select(Warehouse).where(Warehouse.organisation_id == g.user.organisation_id, Warehouse.archived_at.is_(None))
     if wh_id is not None:
         whs = whs.where(Warehouse.id == wh_id)
     warehouses = db.session.execute(whs.order_by(Warehouse.name)).scalars().all()
@@ -55,7 +55,7 @@ def stock_levels():
     rows = db.session.execute(
         select(Warehouse.id, Product.id, Product.name, Product.price_naira, StockLevel.packs)
         .select_from(Warehouse)
-        .join(Product, Product.archived_at.is_(None))
+        .join(Product, and_(Product.archived_at.is_(None), Product.organisation_id == Warehouse.organisation_id))
         .outerjoin(StockLevel, and_(StockLevel.warehouse_id == Warehouse.id, StockLevel.product_id == Product.id))
         .where(Warehouse.id.in_([w.id for w in warehouses]))
         .order_by(Product.name)
@@ -76,6 +76,9 @@ def stock_movements():
         .join(Product, Product.id == StockMovement.product_id)
         .outerjoin(asker, asker.id == StockMovement.requested_by)
         .outerjoin(approver, approver.id == StockMovement.approved_by)
+    )
+    stmt = stmt.join(Warehouse, Warehouse.id == StockMovement.warehouse_id).where(
+        Warehouse.organisation_id == g.user.organisation_id
     )
     if q.warehouse_id:
         stmt = stmt.where(StockMovement.warehouse_id == q.warehouse_id)

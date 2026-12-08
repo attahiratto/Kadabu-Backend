@@ -7,12 +7,13 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..extensions import db
-from ._types import fk, now_col, role_enum, ts, uuid_pk
+from ._types import fk, now_col, org_fk, role_enum, ts, uuid_pk
 
 
 class User(db.Model):
     __tablename__ = "users"
     id: Mapped[uuid.UUID] = uuid_pk()
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     phone: Mapped[str] = mapped_column(Text, nullable=False)  # E.164
     warehouse_id: Mapped[uuid.UUID | None] = fk("warehouses.id")
@@ -87,6 +88,7 @@ class OtpCode(db.Model):
 class AuditLog(db.Model):  # append-only (trigger in the migration)
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    organisation_id: Mapped[uuid.UUID] = org_fk()
     actor_id: Mapped[uuid.UUID | None] = fk("users.id")
     actor_role: Mapped[str | None] = mapped_column(role_enum)
     action: Mapped[str] = mapped_column(Text, nullable=False)
