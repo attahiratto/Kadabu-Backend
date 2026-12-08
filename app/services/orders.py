@@ -13,7 +13,7 @@ through move_stock(). Who may act comes from app/rules/deciders.py.
 """
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from flask import g
 from sqlalchemy import func, select, text
@@ -29,9 +29,8 @@ from ..rules.deciders import SessionLike
 from .audit import audit
 from .files import attach, file_out
 from .notifications import active_users_with_role, mark_done, notify
+from .paging import next_cursor, paged
 from .stock import Movement, move_stock
-
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 DELAY_REASONS = ("Heavy traffic", "Truck breakdown", "Checkpoint or police stop", "Bad road or weather", "Other")
 SHORT_REASONS = ("Damaged in transit", "Short-shipped by supplier", "Missing on arrival", "Other")
@@ -630,15 +629,7 @@ def list_orders(status, warehouse_id, placed_by, needs_me, cursor, limit) -> dic
         q = q.where(Order.placed_by == placed_by)
     if needs_me:
         q = q.where(Order.status == "review")
-    if cursor:
-        try:
-            us_s, id_s = cursor.split("_", 1)
-            c_ts = EPOCH + timedelta(microseconds=int(us_s))
-            c_id = uuid.UUID(id_s)
-        except (ValueError, OverflowError) as e:
-            raise ApiError(400, "VALIDATION", "Bad cursor.") from e
-        q = q.where((Order.created_at < c_ts) | ((Order.created_at == c_ts) & (Order.id < c_id)))
-    q = q.order_by(Order.created_at.desc(), Order.id.desc())
+    q = paged(q, Order, cursor)
     if needs_me:  # few orders are ever in review: filter all of them with the rule function, then page
         sess = session_like()
         rows = [
@@ -650,10 +641,7 @@ def list_orders(status, warehouse_id, placed_by, needs_me, cursor, limit) -> dic
         rows = db.session.execute(q.limit(limit + 1)).all()
     more = len(rows) > limit
     rows = rows[:limit]
-    nxt = None
-    if more and rows:  # URL-safe: microseconds since 1970 + id
-        last = rows[-1][0]
-        nxt = f"{(last.created_at - EPOCH) // timedelta(microseconds=1)}_{last.id}"
+    nxt = next_cursor(rows[-1][0]) if more and rows else None
     return {"items": [order_summary(o, p, w) for o, p, w in rows], "nextCursor": nxt}
 
 

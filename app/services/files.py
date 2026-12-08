@@ -80,7 +80,15 @@ def download_url(file_id: uuid.UUID) -> str:
             allowed = True
         except ApiError:
             allowed = False
-    # stock_request and expense_claim rules arrive with phases 5 and 6; until then, deny.
+    elif f.entity == "stock_request" and role_allows("stock_requests.read", current_role()):
+        from .stock_requests import load_request
+
+        try:
+            load_request(str(f.entity_id))
+            allowed = True
+        except ApiError:
+            allowed = False
+    # expense_claim rules arrive with phase 6; until then, deny.
     if not allowed:
         raise ApiError(404, "NOT_FOUND", "Photo not found.")
     return get_storage().presign_download(f.storage_key)

@@ -10,10 +10,11 @@ def register_blueprints(app) -> None:
     from .orders import bp as orders_bp
     from .setup import bp as setup_bp
     from .stock import bp as stock_bp
+    from .stock_requests import bp as stock_requests_bp
     from .users import bp as users_bp
 
     app.register_blueprint(health_bp)
     api = Blueprint("api", __name__, url_prefix=API_PREFIX)
-    for bp in (auth_bp, users_bp, setup_bp, stock_bp, orders_bp):
+    for bp in (auth_bp, users_bp, setup_bp, stock_bp, stock_requests_bp, orders_bp):
         api.register_blueprint(bp)
     app.register_blueprint(api)
