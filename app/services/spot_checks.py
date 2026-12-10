@@ -22,7 +22,7 @@ from ..rules.deciders import SessionLike
 from .audit import audit
 from .notifications import notify
 from .paging import next_cursor, paged
-from .stock import Movement, move_stock
+from .stock import Movement, levels_at, move_stock
 from .stock_requests import cancel_superseded
 
 APPLY_WITHIN = timedelta(hours=24)
@@ -68,7 +68,8 @@ def load_check(check_id: uuid.UUID, lock: bool = False) -> SpotCheck:
     return check
 
 
-def start(warehouse_id, lines) -> SpotCheck:
+def start(warehouse_id, lines, at=None) -> SpotCheck:
+    """at: when the count was really done (offline). System figures and the 24 hours start then."""
     wh = db.session.get(Warehouse, warehouse_id)
     if wh is None or wh.archived_at is not None or wh.organisation_id != g.user.organisation_id:
         raise ApiError(400, "VALIDATION", "Choose an active warehouse.")
@@ -77,6 +78,8 @@ def start(warehouse_id, lines) -> SpotCheck:
     if len(counted) != len(lines):
         raise ApiError(400, "VALIDATION", "Each product can appear only once.")
     system = products_to_count(wh.id)
+    if at is not None:
+        system = levels_at(wh.id, system, at)
     if set(counted) != set(system):
         missing = [str(p) for p in set(system) - set(counted)]
         raise ApiError(
@@ -86,6 +89,8 @@ def start(warehouse_id, lines) -> SpotCheck:
             {"missing": missing, "unexpected": [str(p) for p in set(counted) - set(system)]},
         )
     check = SpotCheck(warehouse_id=wh.id, done_by=g.user.id)
+    if at is not None:
+        check.created_at = at
     db.session.add(check)
     db.session.flush()
     db.session.add_all(
@@ -98,12 +103,13 @@ def start(warehouse_id, lines) -> SpotCheck:
     return check
 
 
-def apply(check_id: uuid.UUID) -> SpotCheck:
+def apply(check_id: uuid.UUID, at=None) -> SpotCheck:
+    """at: when the PO pressed apply (offline). It counts if that was within the 24 hours."""
     check = load_check(check_id, lock=True)
     require_checker(check.warehouse_id)
     if check.applied_at is not None:
         raise ApiError(409, "STALE_STATE", "This spot check has already been applied.")
-    if now() - check.created_at > APPLY_WITHIN:
+    if (at or now()) - check.created_at > APPLY_WITHIN:
         raise ApiError(409, "STALE_STATE", "This spot check is more than 24 hours old. Do a new one.")
     lines = lines_of(check)
     diffs = [x for x in lines if x.counted_packs != x.system_packs]

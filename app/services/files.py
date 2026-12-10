@@ -5,6 +5,7 @@ import uuid
 
 from flask import g
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ..auth.middleware import current_role
 from ..auth.sessions import now
@@ -20,16 +21,44 @@ ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp"}
 UPLOAD_ROLES = {"invoice": {"po"}, "damage": {"manager"}, "receipt": {"po"}, "stock": {"manager"}}
 
 
-def create_upload(kind: str, mime: str, size: int) -> dict:
+def create_upload(kind: str, mime: str, size: int, client_ref: str | None = None) -> tuple[dict, bool]:
+    """Returns (upload slot, created). With client_ref, a retry gets the same slot back (offline photos)."""
     if current_role() not in UPLOAD_ROLES[kind]:
         raise ApiError(403, "FORBIDDEN", "You can't upload this kind of photo in your current role.")
     if mime not in ALLOWED_MIME or not (0 < size <= MAX_BYTES):
         raise ApiError(400, "VALIDATION", "Photos must be JPEG, PNG or WebP and at most 8 MB.")
+    if client_ref is not None:
+        earlier = _earlier_upload(client_ref)
+        if earlier is not None:
+            if (earlier.kind, earlier.mime, earlier.bytes) != (kind, mime, size):
+                raise ApiError(409, "IDEMPOTENCY_CONFLICT", "This photo reference was already used for another photo.")
+            return _slot(earlier), False
     key = f"{g.user.organisation_id}/{kind}/{uuid.uuid4()}"
-    f = File(storage_key=key, kind=kind, mime=mime, bytes=size, uploaded_by=g.user.id)
+    f = File(storage_key=key, kind=kind, mime=mime, bytes=size, uploaded_by=g.user.id, client_ref=client_ref)
     db.session.add(f)
-    db.session.commit()
-    return {"fileId": str(f.id), "upload": get_storage().presign_upload(key, mime, size)}
+    try:
+        db.session.commit()
+    except IntegrityError as e:
+        db.session.rollback()
+        earlier = _earlier_upload(client_ref) if client_ref else None
+        if earlier is None or getattr(getattr(e.orig, "diag", None), "constraint_name", None) != "files_client_ref":
+            raise
+        return _slot(earlier), False
+    return _slot(f), True
+
+
+def _earlier_upload(client_ref: str) -> File | None:
+    return db.session.execute(
+        select(File).where(File.uploaded_by == g.user.id, File.client_ref == client_ref)
+    ).scalar_one_or_none()
+
+
+def _slot(f: File) -> dict:
+    """Already attached: no new upload link is needed (the photo is in use)."""
+    out = {"fileId": str(f.id), "upload": None}
+    if f.attached_at is None:
+        out["upload"] = get_storage().presign_upload(f.storage_key, f.mime, f.bytes)
+    return out
 
 
 def attach(

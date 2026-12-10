@@ -18,6 +18,7 @@ def register_blueprints(app) -> None:
     app.register_blueprint(health_bp)
     api = Blueprint("api", __name__, url_prefix=API_PREFIX)
     from .app_state import bp as app_state_bp
+    from .sync import bp as sync_bp
 
     for bp in (
         auth_bp,
@@ -29,6 +30,7 @@ def register_blueprints(app) -> None:
         sales_bp,
         notifications_bp,
         app_state_bp,
+        sync_bp,
     ):
         api.register_blueprint(bp)
     from .webhooks import bp as webhooks_bp

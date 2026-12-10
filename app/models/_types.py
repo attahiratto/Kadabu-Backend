@@ -12,7 +12,7 @@ role_enum = Enum(*ROLES, name="role_code")
 ORDER_STATUSES = ("assigned", "invoiced", "in_transit", "delivered", "review", "received", "cancelled")
 order_status_enum = Enum(*ORDER_STATUSES, name="order_status")
 
-MOVEMENT_KINDS = ("delivery", "sale", "sale_void", "loss", "count_fix", "spot_check", "opening")
+MOVEMENT_KINDS = ("delivery", "sale", "sale_void", "loss", "count_fix", "spot_check", "opening", "shortfall")
 movement_kind_enum = Enum(*MOVEMENT_KINDS, name="movement_kind")
 
 

@@ -48,7 +48,9 @@ class StockMovement(db.Model):  # append-only ledger
             "(kind = 'loss'       AND stock_request_id IS NOT NULL AND delta < 0) OR "
             "(kind = 'count_fix'  AND stock_request_id IS NOT NULL) OR "
             "(kind = 'spot_check' AND spot_check_id IS NOT NULL) OR "
-            "(kind = 'opening'    AND delta > 0)",
+            "(kind = 'opening'    AND delta > 0) OR "
+            # Packs an offline sale took that the system didn't know it had (migration 0005).
+            "(kind = 'shortfall'  AND sale_id IS NOT NULL AND delta > 0)",
             name="sm_kind_links",
         ),
         Index("sm_wh_product_time", "warehouse_id", "product_id", "created_at"),

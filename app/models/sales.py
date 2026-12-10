@@ -48,6 +48,8 @@ class Sale(db.Model):
     void_requested_at: Mapped[datetime | None] = ts()
     void_request_reason: Mapped[str | None] = mapped_column(Text)
     void_note: Mapped[str | None] = mapped_column(Text)  # refund given in person, recorded by the PO
+    # Set when the sale was recorded offline and synced later; created_at is then the phone's time.
+    synced_at: Mapped[datetime | None] = ts()
     # Idempotency key, unique per user, plus a hash of the request so a reused key
     # with a different body is refused instead of returning someone's sale (audit H8).
     client_ref: Mapped[str | None] = mapped_column(Text)
