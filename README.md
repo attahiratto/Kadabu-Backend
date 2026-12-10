@@ -26,13 +26,16 @@ pytest
 ruff check .
 ```
 
-In development the SMS text is printed in the server log, and the code in `OTP_DEV_CODE`
-also works. The app refuses to start in staging or production if `OTP_DEV_CODE` is set.
+Sign-in is by WhatsApp (`SIGNIN_CHANNEL=whatsapp`): the app shows a code to send to the business
+number. In development there is no Meta connection, so `POST /api/v1/dev/whatsapp
+{"from": "<phone>", "text": "KADABU 123456"}` (or the "pretend I sent it" button in the app) stands
+in for the message. With `SIGNIN_CHANNEL=sms` the text is printed in the server log and the code in
+`OTP_DEV_CODE` also works. The app refuses to start in staging or production if `OTP_DEV_CODE` is set.
 
 ## Production notes
 
 - Set `APP_ENV=production`, a 32+ character `SECRET_KEY`, `REDIS_URL`, an https `APP_ORIGIN`,
-  a real `SMS_PROVIDER`, and `TRUSTED_PROXIES` to the exact number of proxies in front of the app.
+  the WhatsApp settings (docs/GO_LIVE.md section 2a), and `TRUSTED_PROXIES` to the exact number of proxies in front of the app.
 - Create the two database users with `scripts/db_roles.sql`. Migrations run as
   `kadabu_migrate` (`DATABASE_MIGRATE_URL`); the API runs as `kadabu_app` (`DATABASE_URL`).
 - Start: `gunicorn -w 3 wsgi:app` and `rq worker`.

@@ -1,12 +1,16 @@
 # app/blueprints/auth.py
 from typing import Annotated, Literal
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from pydantic import StringConstraints, model_validator
 
+from .. import whatsapp
 from ..auth import service
+from ..auth.hashing import new_numeric_code, new_session_token, token_digest
 from ..auth.middleware import requires, signed_in
+from ..auth.otp import WHATSAPP_MINUTES, channel
 from ..auth.sessions import clear_cookie, revoke_session, set_cookie
+from ..errors import ApiError
 from ..extensions import client_ip, db, limiter
 from ..phones import PhoneError, normalise_phone
 from ..schemas.base import HasPhone, Strict, parse
@@ -38,6 +42,33 @@ def ip_key() -> str:
 
 
 SENT = {"sent": True, "expiresInSeconds": 300}
+WA_COOKIE = "kadabu_wa"
+
+
+def code_answer(start, extra: dict | None = None):
+    """Answer a "send me a code" request.
+
+    SMS: the code was texted; answer SENT. WhatsApp: show the code to send, and give this browser a
+    secret cookie so only it can finish. An unknown phone gets a made-up code that is never stored,
+    so the answer looks the same (nobody can test which numbers are on the team).
+    """
+    if channel() == "sms":
+        start(None)
+        return jsonify({**SENT, **(extra or {})})
+    secret = new_session_token()
+    code = start(token_digest(secret)) or new_numeric_code(6)
+    seconds = WHATSAPP_MINUTES * 60
+    resp = jsonify({**whatsapp.instructions(code, seconds), **(extra or {})})
+    resp.set_cookie(
+        WA_COOKIE,
+        secret,
+        max_age=seconds,
+        httponly=True,
+        secure=current_app.config["SESSION_COOKIE_SECURE"],
+        samesite="Lax",
+        path="/api/v1/auth",
+    )
+    return resp
 
 
 class SendCode(HasPhone):
@@ -77,8 +108,7 @@ class RoleBody(Strict):
 @limiter.limit("20 per hour", key_func=ip_key)
 def otp_send():
     body = parse(SendCode)
-    service.send_signin_code(body.phone)
-    return jsonify(SENT)
+    return code_answer(lambda h: service.send_signin_code(body.phone, h))
 
 
 @bp.post("/auth/invite")
@@ -86,17 +116,35 @@ def otp_send():
 @limiter.limit("20 per hour", key_func=ip_key)
 def invite():
     body = parse(InviteBody)
-    service.send_invite_code(body.phone, body.inviteCode)
-    return jsonify(SENT)
+    return code_answer(lambda h: service.send_invite_code(body.phone, body.inviteCode, h))
 
 
 @bp.post("/auth/otp/verify")
 @limiter.limit("30 per 15 minutes", key_func=ip_key)
 def otp_verify():
+    if channel() == "whatsapp":
+        # The code is shown on screen in this mode, so typing it in proves nothing. Never allow it.
+        raise ApiError(400, "WRONG_CHANNEL", "Send the code on WhatsApp instead.")
     body = parse(VerifyCode)
     result = service.verify_and_sign_in(body.phone, body.code)
     resp = jsonify(result["body"])
     set_cookie(resp, result["token"])
+    return resp
+
+
+@bp.post("/auth/whatsapp/check")
+@limiter.limit("40 per minute", key_func=ip_key)
+def whatsapp_check():
+    """The app asks every few seconds: has my WhatsApp message arrived? Signs in once it has."""
+    secret = request.cookies.get(WA_COOKIE)
+    if not secret:
+        raise ApiError(401, "CODE_EXPIRED", "This code has expired. Ask for a new one.")
+    result = service.finish_whatsapp_sign_in(token_digest(secret))
+    if result is None:
+        return jsonify({"status": "waiting"})
+    resp = jsonify({"status": "signed_in", **result["body"]})
+    set_cookie(resp, result["token"])
+    resp.delete_cookie(WA_COOKIE, path="/api/v1/auth")
     return resp
 
 
@@ -105,8 +153,7 @@ def otp_verify():
 @limiter.limit("20 per hour", key_func=ip_key)
 def admin_pin():
     body = parse(PinBody)
-    service.admin_pin_step(body.phone, body.pin)
-    return jsonify({"next": "code", **SENT})
+    return code_answer(lambda h: service.admin_pin_step(body.phone, body.pin, h), {"next": "code"})
 
 
 @bp.post("/auth/admin/pin/set")

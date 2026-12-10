@@ -78,10 +78,13 @@ class OtpCode(db.Model):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     expires_at: Mapped[datetime] = ts(nullable=False)
     used_at: Mapped[datetime | None] = ts()
+    approved_at: Mapped[datetime | None] = ts()  # WhatsApp: the code arrived from this phone
+    browser_hash: Mapped[str | None] = mapped_column(Text)  # WhatsApp: only this browser may finish
     created_at: Mapped[datetime] = now_col()
     __table_args__ = (
         CheckConstraint("purpose IN ('signin','admin','admin_setup','invite','phone_change')", name="otp_purpose"),
         Index("otp_codes_phone", "phone", "created_at"),
+        Index("otp_codes_browser", "browser_hash", unique=True, postgresql_where=text("browser_hash IS NOT NULL")),
     )
 
 

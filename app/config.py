@@ -27,6 +27,15 @@ class Config:
         self.APP_ORIGIN = env.get("APP_ORIGIN", "http://localhost:5173")
         self.OTP_DEV_CODE = env.get("OTP_DEV_CODE") or None
         self.SMS_PROVIDER = env.get("SMS_PROVIDER", "console")
+        # How sign-in codes travel. "whatsapp": the person sends the code FROM their phone to our
+        # WhatsApp number (free to receive). "sms": we text the code to them (needs an SMS provider).
+        self.SIGNIN_CHANNEL = env.get("SIGNIN_CHANNEL", "whatsapp").lower()
+        dev_number = "+2340000000000" if self.APP_ENV in {"development", "test"} else ""
+        self.WHATSAPP_NUMBER = env.get("WHATSAPP_NUMBER", dev_number)
+        self.WHATSAPP_APP_SECRET = env.get("WHATSAPP_APP_SECRET", "")  # checks that webhooks really come from Meta
+        self.WHATSAPP_VERIFY_TOKEN = env.get("WHATSAPP_VERIFY_TOKEN", "")  # any long random text, also typed into Meta
+        self.WHATSAPP_TOKEN = env.get("WHATSAPP_TOKEN", "")  # optional: lets us reply "You're signed in"
+        self.WHATSAPP_PHONE_NUMBER_ID = env.get("WHATSAPP_PHONE_NUMBER_ID", "")
         # Web Push (VAPID). Leave empty to switch push off; the bell still works.
         self.VAPID_PUBLIC_KEY = env.get("VAPID_PUBLIC_KEY", "")
         self.VAPID_PRIVATE_KEY = env.get("VAPID_PRIVATE_KEY", "")
@@ -83,8 +92,15 @@ class Config:
                 problems.append("REDIS_URL is required so rate limits are shared by all workers")
             if not self.APP_ORIGIN.startswith("https://"):
                 problems.append("APP_ORIGIN must be https")
-            if self.SMS_PROVIDER == "console":
+            if self.SIGNIN_CHANNEL == "sms" and self.SMS_PROVIDER == "console":
                 problems.append("SMS_PROVIDER=console only works in development and test")
+            if self.SIGNIN_CHANNEL == "whatsapp":
+                if not self.WHATSAPP_NUMBER.startswith("+"):
+                    problems.append("WHATSAPP_NUMBER must be the business number in +234... form")
+                if len(self.WHATSAPP_APP_SECRET) < 16 or len(self.WHATSAPP_VERIFY_TOKEN) < 16:
+                    problems.append("WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN (16+ characters) are required")
+                if bool(self.WHATSAPP_TOKEN) != bool(self.WHATSAPP_PHONE_NUMBER_ID):
+                    problems.append("set both WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID, or neither")
             if self.STORAGE_BACKEND != "s3":
                 problems.append("STORAGE_BACKEND must be s3 outside development and test")
             elif not (self.STORAGE_BUCKET and self.STORAGE_KEY and self.STORAGE_SECRET):
@@ -96,6 +112,8 @@ class Config:
             problems.append("set all of VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT, or none")
         if self.VAPID_SUBJECT and not self.VAPID_SUBJECT.startswith(("mailto:", "https://")):
             problems.append("VAPID_SUBJECT must start with mailto: or https://")
+        if self.SIGNIN_CHANNEL not in {"whatsapp", "sms"}:
+            problems.append("SIGNIN_CHANNEL must be whatsapp or sms")
         if self.OTP_DEV_CODE and not self.dev_shortcuts_allowed:
             problems.append("OTP_DEV_CODE must be unset outside development and test")
         if problems:
