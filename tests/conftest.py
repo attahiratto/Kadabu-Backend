@@ -14,6 +14,9 @@ os.environ.update(
         "SECRET_KEY": "test-secret-key-test-secret-key-0000",
         "OTP_DEV_CODE": "",
         "APP_ORIGIN": "https://app.test",
+        "SIGNIN_CHANNEL": "sms",  # most tests use texted codes; tests/test_whatsapp_signin.py switches
+        "WHATSAPP_APP_SECRET": "test-whatsapp-app-secret",
+        "WHATSAPP_VERIFY_TOKEN": "test-whatsapp-verify-token",
     }
 )
 os.environ.pop("DATABASE_MIGRATE_URL", None)

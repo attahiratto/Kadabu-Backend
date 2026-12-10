@@ -31,6 +31,13 @@ def register_blueprints(app) -> None:
         app_state_bp,
     ):
         api.register_blueprint(bp)
+    from .webhooks import bp as webhooks_bp
+
+    api.register_blueprint(webhooks_bp)
+    if app.config.get("APP_ENV") == "development" and app.config.get("SIGNIN_CHANNEL") == "whatsapp":
+        from .dev_whatsapp import bp as dev_whatsapp_bp
+
+        api.register_blueprint(dev_whatsapp_bp)
     if app.config.get("STORAGE_BACKEND") == "memory":  # development and test only (config refuses it elsewhere)
         from .dev_storage import bp as dev_storage_bp
 

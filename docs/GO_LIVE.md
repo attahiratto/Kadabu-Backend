@@ -4,9 +4,8 @@ Plain steps to put Kadabu Central Log on the internet. Do them in order.
 
 ## 0. What still blocks go-live
 
-- **SMS provider.** Sign-in codes are only printed to the console today (`SMS_PROVIDER=console`), which
-  production refuses. Nobody can sign in until an SMS company is connected (Termii or Africa's Talking).
-  You will need an account and a registered sender ID.
+- **WhatsApp business number.** People sign in by sending a code from their own WhatsApp to Kadabu's
+  WhatsApp number (section 2a). Until that number is set up with Meta, nobody can sign in.
 - **Phone alerts (Web Push)** are built but have not been tried against a real push service. Test on one
   Android phone and one iPhone (the iPhone needs Kadabu added to the Home Screen first) before telling the team.
 
@@ -40,7 +39,11 @@ Pieces to rent:
 | `REDIS_URL` | `redis://...` |
 | `APP_ORIGIN` | `https://app.example.com` (must be https, no trailing slash) |
 | `TRUSTED_PROXIES` | `1` (Caddy sits in front) |
-| `SMS_PROVIDER` | the chosen company, once connected |
+| `SIGNIN_CHANNEL` | `whatsapp` (the default). `sms` only if an SMS company is connected later |
+| `WHATSAPP_NUMBER` | the business number people send codes to, in `+234...` form |
+| `WHATSAPP_APP_SECRET` | Meta app → App settings → Basic → App secret |
+| `WHATSAPP_VERIFY_TOKEN` | any long random text you make up; type the same text into Meta (section 2a) |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | optional: lets Kadabu reply "you're signed in" on WhatsApp |
 | `STORAGE_BACKEND` | `s3` |
 | `STORAGE_ENDPOINT` | R2: `https://<account>.r2.cloudflarestorage.com`; AWS: leave empty |
 | `STORAGE_BUCKET`, `STORAGE_KEY`, `STORAGE_SECRET` | from the storage provider; the bucket stays private |
@@ -50,6 +53,27 @@ Pieces to rent:
 | `OTP_DEV_CODE` | **leave unset** (the app refuses to start if it is set in production) |
 
 The app checks these at start-up and stops with a clear message if one is wrong.
+
+### 2a. WhatsApp sign-in setup (once)
+
+How it works: the app shows a code like `KADABU 482913` and a button that opens WhatsApp with that
+message ready. The person sends it to Kadabu's number. Meta passes the message to the backend, which
+checks it came from the phone number being signed in, and the app continues by itself.
+
+Cost: messages people send to a business are free. The optional "you're signed in" reply is a
+service message; Meta gives the first 1,000 a month free per business number, which a team this
+size won't reach.
+
+1. Get a phone number that is **not** on the normal WhatsApp or WhatsApp Business app (a new SIM is
+   easiest). It only needs to receive one SMS or call from Meta to verify it.
+2. At developers.facebook.com create an app of type **Business**, add the **WhatsApp** product, and
+   add the number under WhatsApp → API Setup. Finish the business verification Meta asks for.
+3. WhatsApp → Configuration → Webhook: callback URL `https://app.example.com/api/v1/webhooks/whatsapp`,
+   verify token = your `WHATSAPP_VERIFY_TOKEN`. Click Verify, then subscribe to the **messages** field.
+4. Put the app secret, verify token and number in the settings above. For replies, also create a
+   permanent System User token with `whatsapp_business_messaging` and set `WHATSAPP_TOKEN` and
+   `WHATSAPP_PHONE_NUMBER_ID`.
+5. Test: sign in on a phone, tap "Send on WhatsApp", send, and the app should continue within seconds.
 
 ### Photo bucket CORS
 

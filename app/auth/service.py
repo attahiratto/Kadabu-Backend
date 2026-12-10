@@ -11,7 +11,7 @@ from ..models import Organisation, Session, User, UserChangeRequest
 from ..services.audit import audit
 from ..services.notifications import active_users_with_role, notify, notify_admins_security
 from .hashing import hash_secret, verify_secret
-from .otp import issue_code, verify_code
+from .otp import issue_code, take_approved, verify_code
 from .sessions import ADMIN_VERIFIED_HOURS, now, revoke_all_sessions, start_session
 
 PIN_LOCK_TRIES = 20  # per account; per phone+IP the rate limiter allows 5 per 15 minutes (audit M16)
@@ -41,25 +41,43 @@ def approved_phone_change(phone: str) -> UserChangeRequest | None:
 # ---- Normal sign-in ----
 
 
-def send_signin_code(phone: str) -> None:
+# Each "send" returns the code only on the WhatsApp channel (shown in the app), else None.
+# An unknown phone gets no code stored and the same response (the caller shows a decoy code).
+
+
+def send_signin_code(phone: str, browser_hash: str | None = None) -> str | None:
     user = active_user_by_phone(phone)
     if user is not None and user.joined_at is not None:
-        issue_code(phone, "signin")
-    elif approved_phone_change(phone) is not None:
-        issue_code(phone, "phone_change")
-    # Unknown phone: no SMS and the same response.
+        return issue_code(phone, "signin", browser_hash)
+    if approved_phone_change(phone) is not None:
+        return issue_code(phone, "phone_change", browser_hash)
+    return None
 
 
-def send_invite_code(phone: str, invite_code: str) -> None:
+def send_invite_code(phone: str, invite_code: str, browser_hash: str | None = None) -> str | None:
     user = active_user_by_phone(phone)
     ok = user is not None and user.joined_at is None and user.invite_expires is not None and user.invite_expires > now()
     if verify_secret(user.invite_code_hash if ok else None, invite_code.upper()) and ok:
-        issue_code(phone, "invite")
+        return issue_code(phone, "invite", browser_hash)
+    return None
 
 
 def verify_and_sign_in(phone: str, code: str) -> dict:
+    """SMS channel: the person typed the code we texted."""
     otp = verify_code(phone, code)
-    purpose = otp.purpose
+    return finish_sign_in(phone, otp.purpose)
+
+
+def finish_whatsapp_sign_in(browser_hash: str) -> dict | None:
+    """WhatsApp channel: None while the code hasn't arrived yet, else the signed-in result."""
+    otp = take_approved(browser_hash)
+    if otp is None:
+        return None
+    return finish_sign_in(otp.phone, otp.purpose)
+
+
+def finish_sign_in(phone: str, purpose: str) -> dict:
+    """The phone is proven (typed SMS code or WhatsApp message). Start the right kind of session."""
 
     if purpose == "phone_change":
         req = approved_phone_change(phone)
@@ -156,17 +174,16 @@ def user_public(user: User) -> dict:
 # ---- Admin sign-in: PIN, then SMS code. PIN is set only after the SMS step (audit H2). ----
 
 
-def admin_pin_step(phone: str, pin: str | None) -> None:
+def admin_pin_step(phone: str, pin: str | None, browser_hash: str | None = None) -> str | None:
     user = active_user_by_phone(phone, lock=True)
     is_admin = user is not None and user.joined_at is not None and user.has_role("admin")
     if is_admin and user.pin_hash is None:
         db.session.commit()
-        issue_code(phone, "admin_setup")
-        return
+        return issue_code(phone, "admin_setup", browser_hash)
     if pin is None:
         db.session.commit()
         if not is_admin:
-            return  # same response as the PIN-setup case; nothing sent
+            return None  # same response as the PIN-setup case; nothing sent
         raise ApiError(400, "VALIDATION", "Enter your PIN.", {"fields": [{"field": "pin", "problem": "required"}]})
     if is_admin and user.pin_locked_until and user.pin_locked_until > now():
         db.session.commit()
@@ -178,7 +195,7 @@ def admin_pin_step(phone: str, pin: str | None) -> None:
         raise ApiError(401, "PIN_WRONG", "That PIN is wrong.")
     user.pin_failed = 0
     db.session.commit()
-    issue_code(phone, "admin")
+    return issue_code(phone, "admin", browser_hash)
 
 
 def register_pin_failure(user: User) -> None:
