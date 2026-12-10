@@ -87,7 +87,7 @@ def load_seed() -> dict:
         users[name] = u
     for name, price in SEED_PRODUCTS:
         db.session.add(Product(name=name, price_naira=price))
-    for name in ["Fuel", "Loading", "Driver pay", "Tolls", "Offloading"]:
+    for name in ["Fuel", "Loading", "Tolls", "Offloading"]:  # drivers are paid outside the app
         db.session.add(ExpenseType(name=name))
     db.session.add(Driver(name="Yusuf Bello", phone=normalise_phone("0803 000 1005")))
     db.session.add(Driver(name="Ibrahim Musa", phone=normalise_phone("0803 000 1013")))

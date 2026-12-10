@@ -327,12 +327,12 @@ def test_shortage_after_handover_goes_to_placing_po():
     assert not deciders.can_decide_mismatch(OWNER1, S("owner"), o, items, EVERYONE)
 
 
-def test_shortage_at_handover_goes_to_owner_not_the_po_who_recorded_it():
+def test_shortage_at_handover_also_goes_to_the_placing_po():
     o = order()
     items = [item(10, 8, 8)]
-    assert deciders.mismatch_deciders(o, items, EVERYONE) == ["own1"]
-    assert not deciders.can_decide_mismatch(PO1, S("po"), o, items, EVERYONE)
-    assert deciders.can_decide_mismatch(OWNER1, S("owner"), o, items, EVERYONE)
+    assert deciders.mismatch_deciders(o, items, EVERYONE) == ["po1"]
+    assert deciders.can_decide_mismatch(PO1, S("po"), o, items, EVERYONE)
+    assert not deciders.can_decide_mismatch(OWNER1, S("owner"), o, items, EVERYONE)
 
 
 def test_trip_steps_only_by_placing_po_while_active():

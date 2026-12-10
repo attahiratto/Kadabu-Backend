@@ -10,7 +10,8 @@ Faiz confirmed all suggested defaults on 8 Dec 2026; they are now the rules.
 | Admin PIN set only after the SMS code. | Built | `app/auth/service.py` |
 | An Admin can't change their own roles. Granting `owner` and every phone change need an Owner's approval; a new number works only after a code sent to it. | Built (confirmed) | `app/services/users.py` |
 | Counter is never the placing PO or the handover recorder; a decider is never the counter. | Rule + DB CHECK built; endpoints in phase 4 | `app/rules/deciders.py` |
-| Shortages at handover are decided by an Owner; after handover by the placing PO. | Rule built (confirmed) | `app/rules/deciders.py` |
+| Every mismatch, at handover or after, is decided by the placing PO (another active PO if they left), never the counter. Owners are told but don't decide. Replaces the earlier Owner-decides-handover rule. | Built (Faiz, 10 Dec 2026) | `app/rules/deciders.py` |
+| Drivers are paid outside the app: no "Driver pay" expense type in the starting data. Admins manage expense types. | Built (Faiz, 10 Dec 2026) | `app/cli.py` |
 | Spot checks apply `counted − system at check time`; expire after 24 hours; checker can't manage that warehouse. | Rule built; endpoints in phase 5 (24 h confirmed) | `app/rules/deciders.py`, guide |
 | Orders can be cancelled before departure. | Confirmed, phase 4 | guide |
 | Sale voiding is built before go-live: POS asks with a reason, another PO approves, stock goes back, refund noted. | Built (confirmed) | `app/services/sales.py`, migration 0003 |

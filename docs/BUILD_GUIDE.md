@@ -12,7 +12,7 @@ this version. Items marked **(confirmed)** are business rules from the audit tha
 | --- | --- | --- |
 | Sign-in codes | 6 digits, not 4. Only the newest code works. At most 10 wrong codes per phone per day, then a 24-hour lock and an alert to Admins. | C1 |
 | Separation of duties | The counter can never be the PO who placed the order or recorded the handover. A mismatch decider is never the counter. | C2 |
-| Shortage at handover | Decided by the Owner, not by the PO who recorded it. Shortages found after handover stay with the placing PO. **(confirmed)** | H1 |
+| Shortage at handover | Decided by the placing PO, like every mismatch; the Owner is told. **(changed by Faiz, 10 Dec 2026; was: decided by the Owner)** | H1 |
 | Admin powers | An Admin can't change their own roles. Granting `owner` and every phone change need an Owner's approval; a new number works only after a code sent to it; the old number is warned by SMS. Granting `po` notifies Owners. **(confirmed)** | C3 |
 | Spot checks | Apply `counted − system at check time` to current stock, never "set to counted". Checks expire after 24 hours **(confirmed)**. The checker can't be a Manager of that warehouse. | C4, M1 |
 | Dev shortcuts | The app refuses to start outside development/test if `OTP_DEV_CODE` is set, SMS is `console`, Redis is missing or the origin isn't https. `flask seed` refuses outside development. | C5 |
@@ -321,7 +321,7 @@ CREATE TABLE products (
 
 CREATE TABLE expense_types (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name text NOT NULL UNIQUE,          -- Fuel, Loading, Driver pay, Tolls, Offloading...
+  name text NOT NULL UNIQUE,          -- Fuel, Loading, Tolls, Offloading... (drivers are paid outside the app)
   archived_at timestamptz
 );
 
@@ -587,8 +587,7 @@ The whole app exists to stop stock and money going missing, so these rules live 
 
 | Decision | Who may decide | Never |
 | --- | --- | --- |
-| Order mismatch, short **after** handover (counted < handed) | The PO who placed the order. If that PO is removed, any other active PO. | The counter, Owner, Admin, anyone else. |
-| Order mismatch, short **at** handover (handed < ordered) **(confirmed)** | An active Owner. | The PO who recorded the handover, the counter, Admin. |
+| Order mismatch, short at or after handover **(Faiz, 10 Dec 2026)** | The PO who placed the order. If that PO is removed, any other active PO. | The counter, Owner, Admin, anyone else. |
 | Counting a delivery | The Manager chosen at arrival: active, same warehouse. | The PO who placed the order or recorded the handover, even if they also hold `manager`. |
 | Stock request (loss or count) | Any active PO other than the requester. | The requester, even if they also hold `po`. |
 | Spot check (do and apply) | Any active PO who is not a Manager of that warehouse. | Owner, Admin, Manager, POS; a PO who manages that warehouse. |
@@ -605,9 +604,6 @@ def can_be_counter(order, candidate):
             and candidate.id not in (order.placed_by, order.handover_by))
 
 def mismatch_deciders(order, items, users):
-    if any(i.qty_handed < i.qty_ordered for i in items):          # short at handover -> Owners
-        return [u.id for u in users if u.is_active and u.has_role("owner")
-                and u.id not in (order.counter_id, order.handover_by)]
     placer = next((u for u in users if u.id == order.placed_by), None)
     if placer and placer.is_active and placer.has_role("po") and placer.id != order.counter_id:
         return [placer.id]
@@ -644,7 +640,7 @@ An order is a truckload bought in Lagos for one warehouse. It moves through six 
 
 &#91;embedded content: order statuses · 6 states, 1 loop\]
 
-At `review`, the placing PO decides shortages found after handover; an Owner decides shortages recorded at handover. `cancelled` (before departure) is left off the picture.
+At `review`, the placing PO decides every shortage, at handover or after; the Owner is told. `cancelled` (before departure) is left off the picture.
 
 | Action | Endpoint | From → to | Who | Checks | Side effects |
 | --- | --- | --- | --- | --- | --- |
@@ -654,7 +650,7 @@ At `review`, the placing PO decides shortages found after handover; an Owner dec
 | Report delay | `POST /orders/:id/delay` | stays `in_transit` | PO who placed it | Reason one of: Heavy traffic, Truck breakdown, Checkpoint or police stop, Bad road or weather, Other. Optional new ETA. | Event `delay`. Notify the warehouse's Managers and the Owner. |
 | Truck arrived | `POST /orders/:id/arrive` | `in_transit` → `delivered` | PO who placed it | `handed` qty per product (0 ≤ handed ≤ ordered); `counter_id` passes `can_be_counter` (active Manager of that warehouse, not the placer, not the person recording the handover). Store `handover_by`. | Set `arrived_at`, `qty_handed`. Event `arrived`. Notify the counter (task: Count now) and the Owner. If any handed < ordered, also send an alert to the Owner. |
 | Count, all match | `POST /orders/:id/count` | `delivered` → `received` | The chosen counter (active role `manager`, same warehouse) | `counted` qty per product, 0 ≤ counted ≤ handed. | Set `qty_counted`, `counted_at`, `received_at`. Add a `delivery` movement per product. Event `counted`. Notify the PO and Owner. |
-| Count, short | `POST /orders/:id/count` | `delivered` → `review` | Same | Any counted < ordered → reason required (Damaged in transit, Short-shipped by supplier, Missing on arrival, Other) and a photo of kind `damage` not used on any other record. | Set review fields. **No stock added.** Event `mismatch` with the photo. Notify the deciders from `mismatch_deciders` (placing PO, or Owners for a handover shortage) with a task; the Owner always gets at least info. |
+| Count, short | `POST /orders/:id/count` | `delivered` → `review` | Same | Any counted < ordered → reason required (Damaged in transit, Short-shipped by supplier, Missing on arrival, Other) and a photo of kind `damage` not used on any other record. | Set review fields. **No stock added.** Event `mismatch` with the photo. Notify the deciders from `mismatch_deciders` (the placing PO) with a task; the Owner always gets info. |
 | Accept mismatch | `POST /orders/:id/review` `{decision:"accept"}` | `review` → `received` | `canDecideMismatch` | Optional note. | Add a `delivery` movement for the **counted** packs per product. Set `decided_*`, `received_at`. Event `accepted`. Notify counter, Owner. |
 | Ask for recount | `POST /orders/:id/review` `{decision:"recount"}` | `review` → `delivered` | `canDecideMismatch` | Optional note. | Clear `qty_counted` and review fields (they stay in the event log). Event `recount`. Notify the counter (task: Count again). |
 | Cancel | `POST /orders/:id/cancel` | `assigned` or `invoiced` → `cancelled` | PO who placed it | Reason required. | Set `cancelled_at`, `cancel_reason`. Event `cancelled`. Notify Managers and Owner. **(confirmed)** |
@@ -790,7 +786,7 @@ Mistakes happen at the till, and the money rules say voiding is the only fix, so
 
 ## Expense claims
 
-Only Procurement Officers claim money back (fuel, loading, tolls, driver pay and similar), and only the Business Owner approves and pays it.
+Only Procurement Officers claim money back (fuel, loading, tolls and similar; drivers are paid outside the app), and only the Business Owner approves and pays it.
 
 | Step | Endpoint | Who | Rule | Notify |
 | --- | --- | --- | --- | --- |
@@ -1182,7 +1178,7 @@ Non-negotiable rules
   applied spot check. Every change = stock_movements row + stock_levels update in
   ONE transaction with SELECT ... FOR UPDATE.
 - Nobody approves their own work. Use the functions in app/rules/.
-- Mismatches: shortages after handover are decided by the placing PO; shortages at handover by an Owner. The counter is never the placer or the handover recorder and never decides.
+- Mismatches: every shortage, at handover or after, is decided by the placing PO; the Owner is told. The counter is never the placer or the handover recorder and never decides.
 - Owner never changes stock. Admin never touches orders, stock, sales or money.
 - Money is whole naira (BIGINT). The server computes totals.
 - Append-only tables are never updated or deleted.
@@ -1262,6 +1258,6 @@ These are not settled in the prototype. Phases 1–5 can start without them; set
 | Does the warehouse need to work offline and sync later? | Phase 8 | Not at launch. `clientRef` already makes retries safe. |
 | What does Kano need beyond a new warehouse? | Before Kano opens | Nothing; add the warehouse and its staff. |
 | How long are photos and records kept, and who can export reports? | Phase 8 | Keep records for 7 years and photos for 2; Owner can export CSV. |
-| Do drivers get paid through an expense type or a separate record? | Phase 6 | Expense type "Driver pay" linked to the order. |
+| Do drivers get paid through an expense type or a separate record? | Phase 6 | Neither: drivers are paid outside the app (Faiz, 10 Dec 2026). |
 | Should Owners also use a PIN? (audit M9) | Phase 6 | Yes, before approving or paying a claim, because SIM swap fraud is common. **(confirmed)** |
 | What if the only Owner loses their phone? | Before go-live | Recovery is a database-level step by the developer with a written record; consider a second Owner. |

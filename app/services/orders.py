@@ -556,7 +556,7 @@ def order_detail(order: Order) -> dict:
             "photoUrl": f"/api/v1/files/{photo.id}" if photo else None,
             "shortAtHandover": totals["ordered"] - (totals["handed"] or 0),
             "shortAfterHandover": (totals["handed"] or 0) - (totals["counted"] or 0),
-            "decidedBy": "owner" if deciders.short_at_handover(items) else "po",
+            "decidedBy": "po",
             "deciders": [by_id(d).name for d in dec if by_id(d)],
         }
 
