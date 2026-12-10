@@ -1255,7 +1255,7 @@ These are not settled in the prototype. Phases 1–5 can start without them; set
 | How should a wrong sale be fixed? | Phase 6 | POS asks to void with a reason, a PO approves, stock goes back. **(confirmed; needed before go-live)** |
 | Should goods on a deposit sale stay at the warehouse until fully paid? | Phase 6 | No; stock leaves at once, as today. |
 | Is there a credit limit per wholesaler for Pay later? | Phase 6 | No limit at first; show each customer's total owed at checkout. |
-| Does the warehouse need to work offline and sync later? | Phase 8 | Not at launch. `clientRef` already makes retries safe. |
+| Does the warehouse need to work offline and sync later? | Phase 8 | Yes (Faiz, 10 Dec 2026): `POST /sync`, see `docs/OFFLINE.md`. |
 | What does Kano need beyond a new warehouse? | Before Kano opens | Nothing; add the warehouse and its staff. |
 | How long are photos and records kept, and who can export reports? | Phase 8 | Keep records for 7 years and photos for 2; Owner can export CSV. |
 | Do drivers get paid through an expense type or a separate record? | Phase 6 | Neither: drivers are paid outside the app (Faiz, 10 Dec 2026). |

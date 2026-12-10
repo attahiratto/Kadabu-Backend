@@ -14,6 +14,7 @@ from .stock import (
     StockRequestLine,
     stock_request_number_seq,
 )
+from .sync import SyncReceipt
 
 # Tables no session may UPDATE or DELETE (enforced by a trigger in the first migration).
 APPEND_ONLY_TABLES = ("audit_log", "order_events", "stock_movements", "sale_payments")
@@ -38,6 +39,7 @@ __all__ = [
     "Sale",
     "SaleItem",
     "SalePayment",
+    "SyncReceipt",
     "Session",
     "SpotCheck",
     "SpotCheckLine",

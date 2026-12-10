@@ -28,7 +28,7 @@ from ..rules.permissions import WAREHOUSE_SCOPED
 from .audit import audit
 from .notifications import active_users_with_role, mark_done, notify
 from .paging import next_cursor, paged
-from .stock import Movement, move_stock
+from .stock import Movement, cover_shortfalls, move_stock
 
 
 def naira(n: int) -> str:
@@ -120,14 +120,19 @@ def add_customer(name: str, phone: str | None) -> Customer:
 # ---------- making a sale ----------
 
 
-def make_sale(body) -> tuple[Sale, bool]:
-    """Returns (sale, created). A repeat of the same request returns the original sale."""
+def make_sale(body, recorded_at=None) -> tuple[Sale, bool]:
+    """Returns (sale, created). A repeat of the same request returns the original sale.
+
+    recorded_at is set for a sale made offline and synced later (see services/sync.py). Then the
+    sale keeps the phone's time, and if the system shows too little stock the sale is still kept:
+    the gap is recorded as a shortfall and the POs are told (sale.shortfall lists it).
+    """
     digest = body_hash(body.model_dump(mode="json"))
     earlier = _earlier_sale(body.clientRef, digest)
     if earlier is not None:
         return earlier, False
     try:
-        sale = _new_sale(body, digest)
+        sale = _new_sale(body, digest, recorded_at)
         db.session.commit()
         return sale, True
     except IntegrityError as e:
@@ -154,7 +159,7 @@ def _earlier_sale(client_ref: str, digest: str) -> Sale | None:
     return mine
 
 
-def _new_sale(body, digest: str) -> Sale:
+def _new_sale(body, digest: str, recorded_at=None) -> Sale:
     wh = own_warehouse()
     qty = {line.productId: line.qty for line in body.items}
     if len(qty) != len(body.items):
@@ -208,19 +213,41 @@ def _new_sale(body, digest: str) -> Sale:
         client_ref=body.clientRef,
         request_hash=digest,
     )
+    if recorded_at is not None:
+        sale.created_at, sale.synced_at = recorded_at, now()
     db.session.add(sale)
     db.session.flush()
     db.session.add_all(
         SaleItem(sale_id=sale.id, product_id=p, qty=q, price_naira=products[p].price_naira) for p, q in qty.items()
     )
     if paid:
-        db.session.add(SalePayment(sale_id=sale.id, amount_naira=paid, method=body.payment.method, taken_by=g.user.id))
+        db.session.add(
+            SalePayment(
+                sale_id=sale.id,
+                amount_naira=paid,
+                method=body.payment.method,
+                taken_by=g.user.id,
+                **({"created_at": recorded_at} if recorded_at is not None else {}),
+            )
+        )
+    short = cover_shortfalls(wh.id, qty, sale.id, g.user.id, recorded_at) if recorded_at is not None else {}
     move_stock(
         [
-            Movement(wh.id, p, -q, "sale", links={"sale_id": sale.id}, requested_by=g.user.id)
+            Movement(wh.id, p, -q, "sale", links={"sale_id": sale.id}, requested_by=g.user.id, at=recorded_at)
             for p, q in sorted(qty.items(), key=lambda kv: str(kv[0]))
         ]
     )
+    sale.shortfall = {p: (products[p].name, n) for p, n in short.items()}
+    if short:
+        missing = ", ".join(f"{products[p].name} {n}" for p, n in short.items())
+        notify(
+            active_users_with_role("po"),
+            "stock",
+            f"{sale.number} was sold offline at {wh.name} by {g.user.name}, but the system had too little "
+            f"stock. Short: {missing} packs. Please check the stock there.",
+            sale_id=sale.id,
+        )
+        audit("sale.shortfall", "sale", sale.id, {"short": {str(p): n for p, n in short.items()}})
     packs = sum(qty.values())
     who = customer.name if customer else "a walk-in customer"
     notify(

@@ -15,6 +15,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
@@ -38,6 +39,7 @@ class Movement:
     links: dict = field(default_factory=dict)  # order_id, sale_id, stock_request_id, spot_check_id
     requested_by: uuid.UUID | None = None
     approved_by: uuid.UUID | None = None
+    at: datetime | None = None  # when it really happened (offline work); default: now
 
     @property
     def key(self) -> tuple[uuid.UUID, uuid.UUID]:
@@ -99,12 +101,82 @@ def move_stock(movements: list[Movement]) -> dict[tuple, int]:
             reason=m.reason,
             requested_by=m.requested_by,
             approved_by=m.approved_by,
+            **({"created_at": m.at} if m.at is not None else {}),
             **m.links,
         )
         for m in movements
     )
     db.session.flush()
     return projected
+
+
+def levels_at(warehouse_id, product_ids, at: datetime | None) -> dict:
+    """Packs per product as they stood at `at` (now if None): today's balance minus later movements.
+
+    Offline sales are stored at the time they really happened, so they are counted correctly too.
+    """
+    product_ids = list(product_ids)
+    found = dict(
+        db.session.execute(
+            select(StockLevel.product_id, StockLevel.packs).where(
+                StockLevel.warehouse_id == warehouse_id, StockLevel.product_id.in_(product_ids)
+            )
+        ).all()
+    )
+    if at is not None:
+        later = dict(
+            db.session.execute(
+                select(StockMovement.product_id, func.sum(StockMovement.delta))
+                .where(
+                    StockMovement.warehouse_id == warehouse_id,
+                    StockMovement.product_id.in_(product_ids),
+                    StockMovement.created_at > at,
+                )
+                .group_by(StockMovement.product_id)
+            ).all()
+        )
+        return {p: found.get(p, 0) - int(later.get(p, 0)) for p in product_ids}
+    return {p: found.get(p, 0) for p in product_ids}
+
+
+def cover_shortfalls(warehouse_id, wanted: dict, sale_id, requested_by, at: datetime | None) -> dict:
+    """For an offline sale: if the system has fewer packs than were sold, record the gap first.
+
+    The gap is a 'shortfall' movement (+packs, linked to the sale), so the sale itself can then
+    be applied in full and stock never goes below zero. Returns {product_id: packs short}.
+    Call inside the sale's transaction, before the sale's own movements.
+    """
+    keys = sorted(wanted, key=str)
+    db.session.execute(
+        insert(StockLevel)
+        .values([{"warehouse_id": warehouse_id, "product_id": p, "packs": 0} for p in keys])
+        .on_conflict_do_nothing(index_elements=["warehouse_id", "product_id"])
+    )
+    have = dict(
+        db.session.execute(
+            select(StockLevel.product_id, StockLevel.packs)
+            .where(StockLevel.warehouse_id == warehouse_id, StockLevel.product_id.in_(keys))
+            .order_by(StockLevel.product_id)
+            .with_for_update()
+        ).all()
+    )
+    short = {p: wanted[p] - have.get(p, 0) for p in keys if wanted[p] > have.get(p, 0)}
+    move_stock(
+        [
+            Movement(
+                warehouse_id,
+                p,
+                n,
+                "shortfall",
+                reason="Sold offline with no stock on record",
+                links={"sale_id": sale_id},
+                requested_by=requested_by,
+                at=at,
+            )
+            for p, n in short.items()
+        ]
+    )
+    return short
 
 
 def run_in_transaction[T](fn: Callable[[], T], retries: int = 2) -> T:

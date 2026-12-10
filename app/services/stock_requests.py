@@ -28,7 +28,7 @@ from .audit import audit
 from .files import attach, file_out
 from .notifications import active_users_with_role, mark_done, notify
 from .paging import next_cursor, paged
-from .stock import Movement, move_stock
+from .stock import Movement, levels_at, move_stock
 
 LOSS_REASONS = ("Damaged in store", "Expired", "Missing")
 COUNT_REASONS = ("Miscount at last delivery", "Found extra stock", "Stock missing")
@@ -178,14 +178,15 @@ def create_loss(product_id, packs: int, reason: str, note, file_id) -> StockRequ
     return req
 
 
-def create_count(lines, reason: str, note: str, file_id) -> StockRequest:
+def create_count(lines, reason: str, note: str, file_id, at=None) -> StockRequest:
+    """at: when the count was really done (offline); the system figures are taken as of then."""
     wh = _own_warehouse()
     counted = {line.productId: line.counted for line in lines}
     if len(counted) != len(lines):
         raise ApiError(400, "VALIDATION", "Each product can appear only once.")
     if len(org_products(counted)) != len(counted):
         raise ApiError(400, "VALIDATION", "Product not found.")
-    system = levels(wh.id, counted)
+    system = levels_at(wh.id, counted, at)
     diffs = {p: c - system[p] for p, c in counted.items() if c != system[p]}
     if not diffs:
         raise ApiError(409, "NOTHING_CHANGED", "Your count matches the stock. Nothing to change.")

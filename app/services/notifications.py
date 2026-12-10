@@ -91,6 +91,7 @@ TITLES = {
     "void": "Void a sale",
     "joined": "New person",
     "info": "Account",
+    "sync": "Offline work",
 }
 
 

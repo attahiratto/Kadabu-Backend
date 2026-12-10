@@ -101,6 +101,9 @@ class Upload(Strict):
     kind: Literal["invoice", "damage", "receipt", "stock"]
     mime: Literal["image/jpeg", "image/png", "image/webp"]
     bytes: Annotated[int, Field(gt=0, le=files_svc.MAX_BYTES)]
+    clientRef: Annotated[str, StringConstraints(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9._:-]+$")] | None = (
+        None
+    )
 
 
 def detail(order):
@@ -214,7 +217,8 @@ def change_counter(ref):
 @requires("files.upload")
 def upload():
     b = parse(Upload)
-    return jsonify(files_svc.create_upload(b.kind, b.mime, b.bytes)), 201
+    slot, created = files_svc.create_upload(b.kind, b.mime, b.bytes, b.clientRef)
+    return jsonify(slot), 201 if created else 200
 
 
 @bp.get("/files/<uuid:file_id>")
