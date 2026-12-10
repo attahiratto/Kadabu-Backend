@@ -377,15 +377,19 @@ def test_two_accepts_at_once_add_stock_once(app, po, sani, seeded):
 # ---- Audit fixes: handover shortage (H1) and stuck counter (M7) ----
 
 
-def test_handover_shortage_is_decided_by_owner(app, po, sani, seeded):
+def test_handover_shortage_is_decided_by_the_po_and_the_owner_is_told(app, po, sani, seeded):
     o = to_review(app, po, sani, seeded, short=0, handed={0: 390})  # driver short by 10, count matches handover
-    assert o["review"]["decidedBy"] == "owner" and o["review"]["shortAtHandover"] == 10
-    r = post(po, f"/orders/{o['number']}/review", {"decision": "accept"})
-    assert r.status_code == 403 and r.json["error"]["code"] == "NOT_YOUR_DECISION"
+    assert o["review"]["decidedBy"] == "po" and o["review"]["shortAtHandover"] == 10
     owner = sign_in(app, OWNER)
-    assert owner.get(f"{API}/orders?needs_me=true").json["items"][0]["number"] == o["number"]
-    assert po.get(f"{API}/orders?needs_me=true").json["items"] == []
+    assert owner.get(f"{API}/orders?needs_me=true").json["items"] == []
     r = post(owner, f"/orders/{o['number']}/review", {"decision": "accept"})
+    assert r.status_code == 403
+    told = db.session.execute(
+        select(Notification).where(Notification.user_id == uid(OWNER), Notification.order_id == o["id"])
+    ).scalars()
+    assert any("Waiting for the PO" in n.text for n in told)
+    assert po.get(f"{API}/orders?needs_me=true").json["items"][0]["number"] == o["number"]
+    r = post(po, f"/orders/{o['number']}/review", {"decision": "accept"})
     assert r.status_code == 200 and stock(kaduna(seeded), o["items"][0]["productId"]) == 390
 
 

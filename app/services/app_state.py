@@ -154,7 +154,7 @@ def build() -> dict:
                     "by": sid(o.review_by),
                     "ts": ms(o.review_at),
                     "decidedBy": sid(o.decided_by),
-                    "decider": "owner" if deciders.short_at_handover(its) else "po",
+                    "decider": "po",
                 }
             orders_out.append(
                 {
