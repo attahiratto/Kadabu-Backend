@@ -5,7 +5,8 @@ Flask + PostgreSQL backend for the Kadabu Central Log PWA. The specification is 
 
 ## Run it locally (Mac or Windows)
 
-You need Python 3.12+, PostgreSQL 16 and Redis.
+You need Python 3.12+ and PostgreSQL 13+ (16 is what CI uses). Redis is optional on your own
+computer: leave `REDIS_URL` empty and rate limits are kept in memory. Staging and production need it.
 
 ```bash
 python -m venv .venv
