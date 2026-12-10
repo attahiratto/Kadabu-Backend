@@ -46,9 +46,8 @@ The person must be signed in with a role chosen, as for every other call.
 | `stock_count` | `POST /stock-requests` (kind count) | Manager | `kind` not needed |
 | `spot_check` | `POST /spot-checks` | PO | none |
 | `spot_check_apply` | `POST /spot-checks/:id/apply` | PO | `checkId`, or `checkRef` = the `clientRef` of a `spot_check` item sent earlier |
-| `expense` | `POST /expenses` | PO | none |
 
-Anything else (voids, approvals, payments with a PIN, people, settings, sign-in) is answered
+Anything else (expense claims, delay reports, voids, approvals, payments with a PIN, people, settings, sign-in) is answered
 `NEEDS_NETWORK`. The app should not offer those screens without network.
 
 ## The answer

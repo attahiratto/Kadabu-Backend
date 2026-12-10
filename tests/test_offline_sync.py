@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 from app.auth.sessions import now
 from app.extensions import db
 from app.models import (
+    ExpenseClaim,
     ExpenseType,
     File,
     Notification,
@@ -186,7 +187,7 @@ def test_rejections_are_saved_told_and_never_block_the_rest(grace, kad):
         item("sale_void", {"reason": "x"}),
         item("sale", sale(qty=1), at=now() - timedelta(days=3, minutes=1)),
         item("sale", sale(qty=1), at=now() + timedelta(minutes=10)),
-        item("expense", {"typeId": "00000000-0000-0000-0000-000000000000", "amount": 5}),
+        item("loss", {"productId": str(products()[0].id), "packs": 1, "reason": "Expired"}),
         item("sale", {"items": [], "payMode": "full"}),
         good,
     )
@@ -266,7 +267,7 @@ def test_offline_stock_count_uses_stock_at_count_time(app, sani, kad):
     assert res["result"]["lines"][0]["delta"] == -2  # 98 counted against 100 at the time, not 90
 
 
-# ---- Deliveries, losses, expenses and photos ----
+# ---- Deliveries, losses and photos ----
 
 
 def test_handover_and_count_of_a_delivery_offline(app, po, sani, seeded, kad):
@@ -291,7 +292,7 @@ def test_handover_and_count_of_a_delivery_offline(app, po, sani, seeded, kad):
     assert level(kad, ps[0].id) == 140
 
 
-def test_offline_loss_and_expense_with_a_photo_uploaded_later(app, po, sani, kad):
+def test_offline_loss_with_a_photo_uploaded_later(app, po, sani, kad):
     pref = ref("photo")
     fid = photo(app, sani, "damage", ref=pref)
     again = post(sani, "/uploads", {"kind": "damage", "mime": "image/jpeg", "bytes": 90_000, "clientRef": pref})
@@ -305,9 +306,16 @@ def test_offline_loss_and_expense_with_a_photo_uploaded_later(app, po, sani, kad
     used = post(sani, "/uploads", {"kind": "damage", "mime": "image/jpeg", "bytes": 90_000, "clientRef": pref})
     assert used.json["fileId"] == fid and used.json["upload"] is None
 
+
+def test_expense_claims_and_delay_reports_need_network(app, po, kad):
     et = db.session.execute(select(ExpenseType).order_by(ExpenseType.name)).scalars().first()
-    [res] = sync(po, item("expense", {"typeId": str(et.id), "amount": 15_000, "fileId": photo(app, po, "receipt")}))
-    assert res["status"] == "accepted" and res["result"]["status"] == "pending", res
+    results = sync(
+        po,
+        item("expense", {"typeId": str(et.id), "amount": 15_000}),
+        item("delay", {"order": "KDB-0001", "reason": "Heavy traffic"}),
+    )
+    assert [r["error"]["code"] for r in results] == ["NEEDS_NETWORK", "NEEDS_NETWORK"]
+    assert db.session.query(ExpenseClaim).count() == 0
 
 
 def test_a_receipt_belongs_to_the_person_who_sent_it(app, grace, kad):
