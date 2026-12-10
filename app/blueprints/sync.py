@@ -17,7 +17,6 @@ from ..auth.sessions import now
 from ..errors import ApiError
 from ..extensions import limiter
 from ..schemas.base import Strict, parse
-from ..services import expenses as exp
 from ..services import orders as orders_svc
 from ..services import sales as sales_svc
 from ..services import spot_checks as checks
@@ -25,7 +24,7 @@ from ..services import stock_requests as requests_svc
 from ..services import sync
 from ..services.sync import Kind, Outcome
 from .orders import Arrive, Count
-from .sales import Claim, ClientRef, MakeSale
+from .sales import ClientRef, MakeSale
 from .stock_requests import CountRequest, LossRequest, StartCheck
 
 bp = Blueprint("sync", __name__)
@@ -114,13 +113,8 @@ def _spot_check_apply(body, at, ref) -> Outcome:
     return Outcome(checks.check_out(check), check.id)
 
 
-def _expense(body, at, ref) -> Outcome:
-    b = as_model(Claim, body)
-    claim = exp.create(b.typeId, b.amount, b.orderId, b.note, b.fileId)
-    return Outcome(exp.claim_out(claim), claim.id)
-
-
-# What may be done offline (confirmed with Faiz, 10 Dec 2026). Everything else needs network.
+# What may be done offline (confirmed with Faiz, 10 Dec 2026). Everything else needs network,
+# including expense claims and delay reports (Faiz, 10 Dec 2026).
 KINDS: dict[str, Kind] = {
     "sale": Kind("sales.make", "sale", _sale),
     "order_arrive": Kind("orders.trip", "handover", _arrive),
@@ -129,7 +123,6 @@ KINDS: dict[str, Kind] = {
     "stock_count": Kind("stock_requests.create", "stock count", _stock_count),
     "spot_check": Kind("spot_checks.run", "spot check", _spot_check),
     "spot_check_apply": Kind("spot_checks.run", "spot check", _spot_check_apply),
-    "expense": Kind("expenses.claim", "expense claim", _expense),
 }
 
 
